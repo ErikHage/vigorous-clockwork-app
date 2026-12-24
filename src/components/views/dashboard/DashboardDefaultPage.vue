@@ -29,6 +29,8 @@
           </fr-list>
           <fr-text v-else muted>{{ isLoading('metrics') ? 'Loading' : 'Unknown' }}</fr-text>
         </fr-card>
+        <!-- The other feral apps show theirs on the login page, which this one doesn't have yet -->
+        <fr-image :src="getAssetPath('ai-robin.jpg')" :alt="mascot" :width="280"/>
       </fr-grid>
     </fr-stack>
   </fr-page>
@@ -37,7 +39,7 @@
 <script>
 import { mapState } from "pinia";
 import {
-  formatDateTime, FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText,
+  formatDateTime, FrBtn, FrCard, FrGrid, FrImage, FrList, FrListItem, FrPage, FrStack, FrText,
 } from "@feral-auth/vue-components";
 import QueueCounts from "@/components/queue/QueueCounts.vue";
 import QueuePausedAlert from "@/components/queue/QueuePausedAlert.vue";
@@ -45,19 +47,21 @@ import PausedAlert from "@/components/schedules/PausedAlert.vue";
 import LoadErrors from "@/components/utils/LoadErrors.vue";
 import RefreshButton from "@/components/utils/RefreshButton.vue";
 import { useClockworkStore } from "@/store/clockwork";
+import { getAssetPath } from "@/utils/assets";
 import { nextRuns, percentage, recentFailures, waitLength } from "@/utils/clockwork";
 import { liveRefresh } from "@/utils/live-refresh";
 import { pathTo } from "@/utils/navigation";
 
 const LISTED = 5;
+const MASCOT = 'A robin in a waistcoat and spectacles, holding up a pocket watch';
 
 /** The service at a glance: what's waiting, what runs next, what failed lately, and how much has. */
 export default {
   name: 'DashboardDefaultPage',
 
   components: {
-    FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText, LoadErrors, PausedAlert, QueueCounts,
-    QueuePausedAlert, RefreshButton,
+    FrBtn, FrCard, FrGrid, FrImage, FrList, FrListItem, FrPage, FrStack, FrText, LoadErrors, PausedAlert,
+    QueueCounts, QueuePausedAlert, RefreshButton,
   },
 
   mixins: [liveRefresh(['queue', 'tasks', 'scheduler', 'runs', 'processed', 'metrics'])],
@@ -85,6 +89,8 @@ export default {
     },
   },
 
-  methods: { formatDateTime, pathTo },
+  data: () => ({ mascot: MASCOT }),
+
+  methods: { formatDateTime, getAssetPath, pathTo },
 }
 </script>

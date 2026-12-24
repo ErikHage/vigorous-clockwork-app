@@ -6,6 +6,7 @@ test('opens on the dashboard, with the queue counted and the totals', async ({ d
     await dashboardPage.checkIsShown();
     await dashboardPage.checkQueueCounted();
     await dashboardPage.checkTotalsShown();
+    await dashboardPage.checkMascotShown();
 });
 
 test('shows what runs next and what failed lately', async ({ dashboardPage, clockwork }) => {

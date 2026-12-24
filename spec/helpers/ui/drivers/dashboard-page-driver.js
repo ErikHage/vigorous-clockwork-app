@@ -1,4 +1,4 @@
-import { expectText, expectVisible } from './assertions';
+import { expectEventually, expectText, expectVisible } from './assertions';
 import { createRoutedPageDriver } from './routed-page-driver';
 import { openPath } from './urls';
 
@@ -25,6 +25,16 @@ export function createDashboardPageDriver(page) {
             for (const [title, total] of [['Messages', /[\d,]+ processed/], ['Runs', /[\d,]+ succeeded/]]) {
                 await expectVisible(itemIn('Since the service started', title).getByText(total), `totalling the ${title.toLowerCase()}`);
             }
+        },
+
+        async showsTheMascot() {
+            const main = page.getByRole('main');
+            const picture = main.getByAltText(/^A robin/);
+
+            // It isn't fetched until its place is in view
+            await main.getByRole('img', { name: /^A robin/ }).first().scrollIntoViewIfNeeded();
+            await expectVisible(picture, 'showing the mascot');
+            await expectEventually(() => picture.evaluate(img => img.naturalWidth > 0), 'a picture that loads', 'loading the mascot');
         },
 
         async showsTheCounts() {

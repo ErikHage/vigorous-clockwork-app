@@ -31,6 +31,12 @@ export function createDashboardPage(world, driver) {
             await driver.showsTheTotals();
         },
 
+        /** Its picture has loaded, not only its place. No parameters. */
+        async checkMascotShown(...args) {
+            parseDslArgs(args, {});
+            await driver.showsTheMascot();
+        },
+
         /** The queue's counts and its capacity, as numbers. No parameters. */
         async checkQueueCounted(...args) {
             parseDslArgs(args, {});

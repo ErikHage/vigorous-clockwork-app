@@ -59,6 +59,13 @@ describe('RunsPage', () => {
 });
 
 describe('DashboardDefaultPage', () => {
+    it('shows the mascot', async () => {
+        answerWith(clockworkApi, {});
+        const wrapper = await mountPage(DashboardDefaultPage);
+
+        expect(wrapper.find('img[alt^="A robin"]').attributes('src')).toBe('/assets-test/ai-robin.jpg');
+    });
+
     it('totals the messages and the runs, with how many failed and how long the oldest has waited', async () => {
         answerWith(clockworkApi, {
             totals: metrics({

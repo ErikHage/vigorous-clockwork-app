@@ -13,7 +13,8 @@
   - The service: feral's tokens for users, and client credentials for calls from other services.
     Until then every one of its endpoints is open.
 - **Record who changed each schedule,** and who ran one by hand. It needs the authentication above.
-- **Add a mascot.**
+- **Move the mascot to the login page,** once there is one, as in the other feral apps. It is on the
+  dashboard until then.
 
 ## Before it goes live
 

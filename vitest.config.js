@@ -24,6 +24,7 @@ export default mergeConfig(viteConfig, defineConfig({
     },
     env: {
       VITE_VIGOROUS_CLOCKWORK_SERVICE_BASE_URL: 'https://api.test/vigilant',
+      VITE_ASSET_BASE_PATH: '/assets-test',
     },
     coverage: {
       provider: 'v8',
