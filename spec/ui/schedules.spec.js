@@ -117,6 +117,39 @@ test('runs a schedule now, and shows how it ended', async ({ schedulesPage, runs
     await runsPage.checkRunListed('schedule: good', 'result: succeeded');
 });
 
+test('adds a schedule that queues a message', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+    await schedulesPage.addMessageSchedule('schedule: reminder', 'content: water the plants');
+    await schedulesPage.runSchedule('schedule: reminder');
+
+    await schedulesPage.checkLastRun('schedule: reminder', 'result: succeeded');
+    await schedulesPage.checkOpensWithMessage('schedule: reminder', 'content: water the plants');
+});
+
+test('runs one schedule after another', async ({ schedulesPage, runsPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: backup', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+    await schedulesPage.addFollower('schedule: report', 'action: LOG_HEARTBEAT', 'after: backup');
+    await schedulesPage.checkFollowerListed('schedule: report', 'after: backup');
+
+    await schedulesPage.runSchedule('schedule: backup');
+    await schedulesPage.checkLastRun('schedule: report', 'result: succeeded');
+
+    await runsPage.openFromTheDrawer();
+    await runsPage.checkRunListed('schedule: report', 'result: succeeded', 'started: after another');
+});
+
+test('stops a run under way', async ({ schedulesPage, runsPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: slow', 'action: TEST_SLOW', 'waits-seconds: 60');
+    await schedulesPage.open();
+    await schedulesPage.runSchedule('schedule: slow');
+    await schedulesPage.stopSchedule('schedule: slow');
+    await schedulesPage.checkLastRun('schedule: slow', 'result: stopped');
+
+    await runsPage.openFromTheDrawer();
+    await runsPage.checkRunListed('schedule: slow', 'result: stopped', 'error: Stopped by hand');
+});
+
 test('shows a change made elsewhere without being asked', async ({ schedulesPage, clockwork }) => {
     await schedulesPage.open();
     await schedulesPage.checkIsShown();

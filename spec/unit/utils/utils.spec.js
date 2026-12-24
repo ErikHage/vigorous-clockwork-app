@@ -1,8 +1,10 @@
-import { nextRuns, recentFailures, runLength, summaryOf } from '@/utils/clockwork';
+import { valueError, valuesToSend, valuesWithDefaults } from '@/utils/action-settings';
+import { nextRuns, percentage, recentFailures, runLength, summaryOf, waitLength } from '@/utils/clockwork';
 import { describeCron, timeZones } from '@/utils/cron';
 import { activeViewFor } from '@/utils/navigation';
 import { saveFailureMessage } from '@/utils/save-failures';
-import { failedRun, processed, run, task } from '../../helpers/clockwork';
+import { possibleLeaders } from '@/utils/schedules';
+import { actions, failedRun, processed, run, task } from '../../helpers/clockwork';
 import { apiError, serviceRefusal } from '../../helpers/http-errors';
 
 describe('describeCron', () => {
@@ -70,6 +72,45 @@ it.each([
     ['/dashboard', 'DashboardDefaultPage'], ['/dashboard/runs', 'RunsPage'], ['/dashboard/nope', 'DashboardDefaultPage'],
 ])('highlights the link for %s', (path, view) => {
     expect(activeViewFor(path)).toBe(view);
+});
+
+it.each([[null, 'None waiting'], [0, '0\u00a0s'], [59, '59\u00a0s'], [120, '2m']])('says that %s seconds waited is %s', (seconds, words) => {
+    expect(waitLength(seconds)).toBe(words);
+});
+
+it('gives a rate as a percentage', () => {
+    expect([0.5, 1, 1 / 3].map(percentage)).toEqual(['50%', '100%', '33.3%']);
+});
+
+it('lets a schedule run after any that does not already run after it', () => {
+    const chain = [task({ taskId: 'a' }), task({ taskId: 'b', runAfter: 'a' }), task({ taskId: 'c', runAfter: 'b' }), task({ taskId: 'd' })];
+    const leadersOf = each => possibleLeaders(chain, each).map(({ taskId }) => taskId);
+
+    expect(leadersOf(chain[0])).toEqual(['d']);
+    expect(leadersOf(chain[1])).toEqual(['a', 'd']);
+    expect(leadersOf(null)).toEqual(['a', 'b', 'c', 'd']);
+});
+
+describe("an action's settings", () => {
+    const settingsOf = action => actions.find(({ name }) => name === action).settings;
+    const [type, content] = settingsOf('QUEUE_MESSAGE');
+    const [seconds] = settingsOf('TEST_SLOW');
+
+    it('starts each from what was given, even if empty, or its default', () => {
+        expect(valuesWithDefaults([type, content, seconds], { seconds: '' })).toEqual({ type: null, content: '', seconds: '' });
+    });
+
+    it("holds each to the service's limits", () => {
+        expect(valueError(type, null)).toBe('Required');
+        expect(valueError(type, 'LOG')).toBeUndefined();
+        expect(valueError(content, '')).toBeUndefined();
+        expect(valueError(content, 'x'.repeat(10_001))).toBe('At most 10,000 characters');
+        expect(['0', '', null, '1.5'].map(value => valueError(seconds, value))).toEqual(Array(4).fill('A whole number from 1 to 3600'));
+    });
+
+    it('sends numbers as numbers', () => {
+        expect(valuesToSend([content, seconds], { content: null, seconds: '7' })).toEqual({ content: '', seconds: 7 });
+    });
 });
 
 it("gives the service's reason for a refusal, and otherwise its own", () => {

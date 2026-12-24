@@ -1,8 +1,8 @@
 // What a schedule says about itself, and the settings that make one
 
 /** The settings the service takes for a schedule, out of all it answers with. */
-export function settingsOf({ name, action, cron, timeZone, runAt, enabled, timeoutSeconds, retries }) {
-    return { name, action, cron, timeZone, runAt, enabled, timeoutSeconds, retries };
+export function settingsOf({ name, action, settings, cron, timeZone, runAt, runAfter, enabled, timeoutSeconds, retries }) {
+    return { name, action, settings, cron, timeZone, runAt, runAfter, enabled, timeoutSeconds, retries };
 }
 
 /** Whether it's set to run once, at a time that has gone. */
@@ -19,6 +19,20 @@ export function stateOf(task) {
         return { label: 'Active', color: 'success' };
     }
     return { label: isPastOneOff(task) && task.lastRun ? 'Done' : 'Paused', color: 'neutral' };
+}
+
+/** The schedules `task` can run after: all but itself and those that, one after another, run after it. */
+export function possibleLeaders(tasks, task) {
+    const byId = new Map(tasks.map(each => [each.taskId, each]));
+    const follows = each => {
+        for (let at = each; at; at = byId.get(at.runAfter)) {
+            if (at.taskId === task?.taskId) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return tasks.filter(each => !follows(each));
 }
 
 const pad = number => String(number).padStart(2, '0');

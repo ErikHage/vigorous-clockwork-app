@@ -14,7 +14,10 @@ export function createClockworkDriver() {
         return { ...message, messageId };
     }
 
-    const isProcessed = async ({ messageId }) => (await messageStatus(messageId)).body?.status === 'PROCESSED';
+    const comesTo = (sent, expected, what) => expectEventually(async () => {
+        const { body } = await messageStatus(sent.messageId);
+        return body?.status === expected && body.attempts > 0;
+    }, `it to come to ${expected}`, `${what} ${sent.messageId}`, 15_000);
 
     return {
         async hasSchedule(settings) {
@@ -36,18 +39,21 @@ export function createClockworkDriver() {
 
         async processes(message) {
             const sent = await send(message);
-            // The service takes from the queue every five seconds
-            await expectEventually(() => isProcessed(sent), 'it to be processed', `sending message ${sent.messageId}`, 15_000);
+            await comesTo(sent, 'PROCESSED', 'processing message');
             return sent;
         },
 
-        /**
-         * A message that will wait for a few seconds. The service empties the queue every five, so
-         * this sends one just after it has: once another message, sent first, has been processed.
-         */
-        async leavesWaiting(message) {
-            await this.processes({ type: 'LOG', content: 'to see when the queue is emptied' });
-            return send(message);
+        async failsForGood(content) {
+            const sent = await send({ type: 'TEST_FAIL', content, retries: 0 });
+            await comesTo(sent, 'FAILED', 'failing message');
+            return sent;
+        },
+
+        /** One that has failed, and waits ten seconds before it's tried again: long enough to be looked at. */
+        async leavesToBeRetried(content) {
+            const sent = await send({ type: 'TEST_FAIL', content, retries: 10 });
+            await comesTo(sent, 'QUEUED', 'waiting to retry message');
+            return sent;
         },
     };
 }

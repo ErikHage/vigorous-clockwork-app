@@ -19,7 +19,7 @@
             <fr-segmented-control v-model="result" :options="results" aria-label="Result"/>
           </fr-inline>
         </template>
-        <template #cell.trigger="{ item }">{{ item.trigger === 'MANUAL' ? 'By hand' : 'On schedule' }}</template>
+        <template #cell.trigger="{ item }">{{ triggers[item.trigger] }}</template>
         <template #cell.startedAt="{ item }">{{ formatDateTime(item.startedAt, { seconds: true }) }}</template>
         <template #cell.length="{ item }">{{ runLength(item) }}</template>
         <template #cell.result="{ item }"><result-chip :result="item.result"/></template>
@@ -70,7 +70,9 @@ export default {
         { label: 'All', value: 'ALL' },
         { label: 'Succeeded', value: 'SUCCEEDED' },
         { label: 'Failed', value: 'FAILED' },
+        { label: 'Stopped', value: 'STOPPED' },
       ],
+      triggers: { MANUAL: 'By hand', SCHEDULE: 'On schedule', AFTER_TASK: 'After another' },
       taskId: null,
       result: 'ALL',
     };

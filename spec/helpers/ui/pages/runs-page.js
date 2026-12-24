@@ -9,11 +9,17 @@ export function createRunsPage(world, driver) {
     return {
         ...routedPageSteps(driver),
 
-        /** A run started by hand. `schedule`, `result`, and optionally the `error` or the `output` shown. */
+        /**
+         * `schedule`, `result`, and optionally `started` (by hand, unless it says after another), and the
+         * `error` or the `output` shown.
+         */
         async checkRunListed(...args) {
-            const params = parseDslArgs(args, { schedule: alias(), result: result(), error: optional(), output: optional() });
+            const params = parseDslArgs(args, {
+                schedule: alias(), result: result(), started: optional().allowedValues('by hand', 'after another'), error: optional(),
+                output: optional(),
+            });
             const name = world.scheduleNamed(params.schedule);
-            await driver.lists(name, capitalised(params.result));
+            await driver.lists(name, capitalised(params.result), capitalised(params.started ?? 'by hand'));
             if (params.error) {
                 await driver.givesTheReason(name, params.error);
             }

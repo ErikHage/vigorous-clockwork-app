@@ -9,6 +9,8 @@ const looks = {
   SUCCEEDED: { label: 'Succeeded', color: 'success' },
   PROCESSED: { label: 'Processed', color: 'success' },
   FAILED: { label: 'Failed', color: 'danger' },
+  STOPPED: { label: 'Stopped', color: 'warning' },
+  CANCELLED: { label: 'Cancelled', color: 'neutral' },
 };
 
 /** How a run or a message ended, as the service names it. */

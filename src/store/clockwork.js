@@ -11,6 +11,8 @@ const parts = {
     actions: { fetch: () => clockworkApi.listActions(), failure: "Couldn't load the actions." },
     queue: { fetch: () => clockworkApi.getQueue(), failure: "Couldn't load the queue." },
     processed: { fetch: () => clockworkApi.listProcessed(), failure: "Couldn't load the processed messages." },
+    failed: { fetch: () => clockworkApi.listFailed(), failure: "Couldn't load the failed messages." },
+    metrics: { fetch: () => clockworkApi.getMetrics(), failure: "Couldn't load the totals." },
 };
 
 // Counts the loads, so an answer that comes after a later load's is dropped rather than put back
@@ -75,6 +77,31 @@ export const useClockworkStore = defineStore('clockwork', {
         async runTask(taskId) {
             await clockworkApi.runTask(taskId);
         },
+
+        async stopTask(taskId) {
+            await clockworkApi.stopTask(taskId);
+        },
+
+        sendMessage(message) {
+            return clockworkApi.sendMessage(message);
+        },
+
+        async cancelMessage(messageId) {
+            await clockworkApi.cancelMessage(messageId);
+        },
+
+        /** `content` only if it was corrected. */
+        async resendMessage(messageId, content) {
+            await clockworkApi.resendMessage(messageId, content);
+        },
+
+        async discardMessage(messageId) {
+            await clockworkApi.discardMessage(messageId);
+        },
+
+        async setQueuePaused(paused) {
+            await clockworkApi.setQueuePaused(paused);
+        },
     },
     getters: {
         /** Whether a part has yet to be answered for the first time. */
@@ -88,8 +115,14 @@ export const useClockworkStore = defineStore('clockwork', {
         runs: [],
         scheduler: { paused: false },
         actions: [],
-        queue: { capacity: null, highPriority: null, lowPriority: null, waiting: [] },
+        queue: {
+            capacity: null, paused: false, highPriority: null, lowPriority: null, retrying: null, failed: null,
+            processing: [], waiting: [], nextRetries: [],
+        },
         processed: [],
+        failed: [],
+        // Null until loaded
+        metrics: null,
         errors: {},
         // By part, which load was the last to be answered
         answered: {},

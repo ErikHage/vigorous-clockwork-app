@@ -4,6 +4,7 @@
     <fr-stack>
       <load-errors :messages="loadErrors"/>
       <paused-alert/>
+      <queue-paused-alert/>
       <queue-counts :queue="queue"/>
       <fr-grid :min-item-width="360">
         <fr-card title="Next runs" :heading-level="2">
@@ -22,6 +23,12 @@
           <fr-text v-else muted>{{ isLoading('runs') || isLoading('processed') ? 'Loading' : 'None' }}</fr-text>
           <template #actions><fr-btn label="All runs" :to="pathTo('runs')"/></template>
         </fr-card>
+        <fr-card title="Since the service started" :heading-level="2">
+          <fr-list v-if="metrics" aria-label="Since the service started">
+            <fr-list-item v-for="total in totals" :key="total.title" v-bind="total"/>
+          </fr-list>
+          <fr-text v-else muted>{{ isLoading('metrics') ? 'Loading' : 'Unknown' }}</fr-text>
+        </fr-card>
       </fr-grid>
     </fr-stack>
   </fr-page>
@@ -33,29 +40,30 @@ import {
   formatDateTime, FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText,
 } from "@feral-auth/vue-components";
 import QueueCounts from "@/components/queue/QueueCounts.vue";
+import QueuePausedAlert from "@/components/queue/QueuePausedAlert.vue";
 import PausedAlert from "@/components/schedules/PausedAlert.vue";
 import LoadErrors from "@/components/utils/LoadErrors.vue";
 import RefreshButton from "@/components/utils/RefreshButton.vue";
 import { useClockworkStore } from "@/store/clockwork";
-import { nextRuns, recentFailures } from "@/utils/clockwork";
+import { nextRuns, percentage, recentFailures, waitLength } from "@/utils/clockwork";
 import { liveRefresh } from "@/utils/live-refresh";
 import { pathTo } from "@/utils/navigation";
 
 const LISTED = 5;
 
-/** The service at a glance: what's waiting, what runs next, and what failed lately. */
+/** The service at a glance: what's waiting, what runs next, what failed lately, and how much has. */
 export default {
   name: 'DashboardDefaultPage',
 
   components: {
     FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText, LoadErrors, PausedAlert, QueueCounts,
-    RefreshButton,
+    QueuePausedAlert, RefreshButton,
   },
 
-  mixins: [liveRefresh(['queue', 'tasks', 'scheduler', 'runs', 'processed'])],
+  mixins: [liveRefresh(['queue', 'tasks', 'scheduler', 'runs', 'processed', 'metrics'])],
 
   computed: {
-    ...mapState(useClockworkStore, ['queue', 'tasks', 'scheduler', 'runs', 'processed', 'isLoading']),
+    ...mapState(useClockworkStore, ['queue', 'tasks', 'scheduler', 'runs', 'processed', 'metrics', 'isLoading']),
 
     next() {
       return this.scheduler.paused ? [] : nextRuns(this.tasks, LISTED);
@@ -63,6 +71,17 @@ export default {
 
     failures() {
       return recentFailures(this.runs, this.processed, LISTED);
+    },
+
+    totals() {
+      const { queue, runs } = this.metrics;
+      const share = ({ totalFailed, failureRate }) => `${totalFailed.toLocaleString()} failed`
+          + (totalFailed > 0 ? ` (${percentage(failureRate)})` : '');
+      return [
+        { title: 'Messages', subtitle: share(queue), detail: `${queue.totalProcessed.toLocaleString()} processed` },
+        { title: 'Runs', subtitle: share(runs), detail: `${runs.totalSucceeded.toLocaleString()} succeeded` },
+        { title: 'Longest wait now', subtitle: 'Of the messages in the queue', detail: waitLength(queue.oldestWaitingSeconds) },
+      ];
     },
   },
 

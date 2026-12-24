@@ -1,4 +1,4 @@
-import { deleteTask, listTasks, setPaused } from './service-client';
+import { cancelMessage, deleteTask, discardMessage, listTasks, setPaused, setQueuePaused } from './service-client';
 import { status } from './status-codes';
 
 /** Begins the name of every schedule the suite makes, so they can be found and are never a person's. */
@@ -13,7 +13,8 @@ export async function deleteTasksNamed(names) {
         console.warn(`couldn't look for schedules to delete: ${error}`);
         return;
     }
-    for (const task of body.tasks.filter(each => names.has(each.name))) {
+    // Newest first: one that another runs after can't be deleted before it
+    for (const task of body.tasks.filter(each => names.has(each.name)).reverse()) {
         const reply = await deleteTask(task.taskId);
         if (![status.noContent, status.notFound].includes(reply.status)) {
             console.warn(`couldn't delete the schedule ${task.name}: ${reply.error ?? reply.status}`);
@@ -21,11 +22,23 @@ export async function deleteTasksNamed(names) {
     }
 }
 
-/** After a test that paused everything, however it ended. Never throws. */
+/** After a test that paused the schedules or the queue, however it ended. Never throws. */
 export async function resumeEverything() {
-    const reply = await setPaused(false);
-    if (reply.status !== status.ok) {
-        console.warn(`couldn't resume everything: ${reply.error ?? reply.status}`);
+    for (const reply of [await setPaused(false), await setQueuePaused(false)]) {
+        if (reply.status !== status.ok) {
+            console.warn(`couldn't resume everything: ${reply.error ?? reply.status}`);
+        }
+    }
+}
+
+/** Takes the messages off the queue and the failed list. Most are in neither by now, which is fine. Never throws. */
+export async function dropMessages(messageIds) {
+    for (const messageId of messageIds) {
+        for (const reply of [await cancelMessage(messageId), await discardMessage(messageId)]) {
+            if (![status.ok, status.notFound, status.conflict].includes(reply.status)) {
+                console.warn(`couldn't drop the message ${messageId}: ${reply.error ?? reply.status}`);
+            }
+        }
     }
 }
 

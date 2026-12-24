@@ -7,19 +7,21 @@ export function createClockwork(world, driver) {
     const scheduleIn = args => {
         const params = parseDslArgs(args, {
             schedule: alias(), action: action(), cron: cron(), 'timeout-seconds': optional().asInteger(),
+            'waits-seconds': optional().asInteger(),
         });
         return {
             name: world.nameSchedule(params.schedule), action: params.action, cron: params.cron ?? YEARLY,
             timeoutSeconds: params['timeout-seconds'],
+            settings: params['waits-seconds'] ? { seconds: params['waits-seconds'] } : undefined,
         };
     };
     const messageIn = args => {
         const params = parseDslArgs(args, { message: alias(), content: required() });
-        return [params.message, { type: 'LOG', content: world.contentFor(params.message, params.content) }];
+        return [params.message, world.contentFor(params.message, params.content)];
     };
 
     return {
-        /** `schedule`, `action`, `cron` (left out, once a year), and optionally `timeout-seconds`. */
+        /** `schedule`, `action`, `cron` (left out, once a year), and optionally `timeout-seconds`, and `waits-seconds` for TEST_SLOW. */
         async hasSchedule(...args) {
             await driver.hasSchedule(scheduleIn(args));
         },
@@ -37,14 +39,20 @@ export function createClockwork(world, driver) {
 
         /** `message`, `content`: the suite adds a unique ending to it. */
         async hasProcessedMessage(...args) {
-            const [name, message] = messageIn(args);
-            world.nameMessage(name, await driver.processes(message));
+            const [name, content] = messageIn(args);
+            world.nameMessage(name, await driver.processes({ type: 'LOG', content }));
         },
 
-        /** A message that will wait for a few seconds, so check it at once. As `hasProcessedMessage`. */
-        async hasMessageWaiting(...args) {
-            const [name, message] = messageIn(args);
-            world.nameMessage(name, await driver.leavesWaiting(message));
+        /** One that failed for good. As `hasProcessedMessage`. */
+        async hasFailedMessage(...args) {
+            const [name, content] = messageIn(args);
+            world.nameMessage(name, await driver.failsForGood(content));
+        },
+
+        /** One that failed, and is tried again in ten seconds, so check it at once. As `hasProcessedMessage`. */
+        async hasMessageToRetry(...args) {
+            const [name, content] = messageIn(args);
+            world.nameMessage(name, await driver.leavesToBeRetried(content));
         },
     };
 }

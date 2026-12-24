@@ -8,7 +8,7 @@ Playwright tests that drive the app in a real browser, against a running app and
 2. **Assertions and locators live in the drivers.** Page objects have neither.
 3. **Only `drivers/assertions.js` imports `expect`. Only `support/service-client.js` calls `fetch`.**
 4. **Nothing imports from `src/`.** A driver re-states any rule it checks, so a change in the app breaks a test instead of silently agreeing with it.
-5. **Tests run one at a time by default, but must also pass with `--workers` above 1.** The exception is a test tagged `@alone`, which changes what every other test sees, such as by pausing everything. It is skipped unless there is one worker.
+5. **Tests run one at a time by default, but must also pass with `--workers` above 1.** The exception is a test tagged `@alone`, which changes what every other test sees, such as by pausing every schedule or the queue. It is skipped unless there is one worker.
 
 ## Running them
 
@@ -24,11 +24,11 @@ Before each commit, also run `npx playwright test --workers=4 --repeat-each=3`.
 
 `UI_APP_URL` (default `http://localhost:5180/apps/vigorous-clockwork/`) and `UI_SERVICE_URL` (default `http://localhost:8080/vigilant`) point it elsewhere on this machine.
 
-A preflight checks that the service and the app answer, and that the app reads from `UI_SERVICE_URL` and is allowed to, and that the service isn't paused. If not, the run stops with one message naming the fix.
+A preflight checks that the service and the app answer, and that the app reads from `UI_SERVICE_URL` and is allowed to, and that neither the schedules nor the queue are paused. If not, the run stops with one message naming the fix.
 
 ### Safety
 
-The suite adds, runs and deletes schedules, so it must never reach a live service:
+The suite adds, runs and deletes schedules, and sends messages, so it must never reach a live service:
 
 1. **Local URLs only.** `setup/config.js` refuses any other host.
 2. **The preflight checks where the app reads from.** The app calls the service it was built with, not the one in the config.
@@ -48,7 +48,7 @@ helpers/ui/drivers/*-driver.js   locators and every assertion, as typed methods
 helpers/ui/drivers/assertions.js the only importer of expect
 ```
 
-**`clockwork`** isn't a page. It arranges what a test isn't about, straight through the service: `clockwork.hasSchedule(...)`, `hasRunSchedule`, `hasOneOffDueSoon`, `hasProcessedMessage` and `hasMessageWaiting`. The service empties its queue every five seconds, so the last one sends its message just after that, and a spec checks it at once.
+**`clockwork`** isn't a page. It arranges what a test isn't about, straight through the service: `clockwork.hasSchedule(...)`, `hasRunSchedule`, `hasOneOffDueSoon`, `hasProcessedMessage`, `hasFailedMessage` and `hasMessageToRetry`. The service handles a message as soon as it arrives, so the last one sends one that fails, which then waits ten seconds to be tried again, and a spec checks it at once.
 
 ## Names
 
@@ -58,7 +58,7 @@ The app has no sign-on, so no step names a caller.
 
 ## Cleanup
 
-When a test ends, its schedules are deleted, and a pause of everything is ended. After the run, any schedule with one of the suite's names fails it. The service can't forget runs or messages, so the suite's stay in its lists until 200 newer ones replace them, or it restarts.
+When a test ends, its schedules are deleted, its messages are taken off the queue and the failed list, and a pause is ended. After the run, any schedule with one of the suite's names fails it. The service can't forget runs or messages, so the suite's stay in its lists until 200 newer ones replace them, or it restarts.
 
 The Schedules page shows 25 rows, oldest first. With 25 or more schedules of your own, the suite can't see its own.
 

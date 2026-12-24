@@ -8,4 +8,5 @@ export const status = {
     accepted: 202,
     noContent: 204,
     notFound: 404,
+    conflict: 409,
 };

@@ -1,10 +1,11 @@
 import { test } from '../helpers/ui/ui-test';
 
-test('opens on the dashboard, with the queue counted', async ({ dashboardPage }) => {
+test('opens on the dashboard, with the queue counted and the totals', async ({ dashboardPage }) => {
     await dashboardPage.openTheApp();
 
     await dashboardPage.checkIsShown();
     await dashboardPage.checkQueueCounted();
+    await dashboardPage.checkTotalsShown();
 });
 
 test('shows what runs next and what failed lately', async ({ dashboardPage, clockwork }) => {

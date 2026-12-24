@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { createDrivers } from './drivers/drivers';
-import { deleteTasksNamed, FIXTURE_PREFIX, resumeEverything } from './support/residue';
+import { deleteTasksNamed, dropMessages, FIXTURE_PREFIX, resumeEverything } from './support/residue';
 
 /**
  * What a spec has named so far, plus the drivers for this test.
@@ -41,9 +41,9 @@ export function createWorld(page) {
             messages.set(alias, message);
         },
 
-        messageNamed: alias => named('message', messages, alias, 'send one with clockwork'),
+        messageNamed: alias => named('message', messages, alias, 'send one with queuePage or clockwork'),
 
-        /** Before everything is paused, so that it's resumed however the test ends. */
+        /** Before the schedules or the queue are paused, so that it's resumed however the test ends. */
         resumeEverythingAtCleanup() {
             mayBePaused = true;
         },
@@ -54,8 +54,10 @@ export function createWorld(page) {
                 await resumeEverything();
             }
             const names = new Set(schedules.values());
+            const messageIds = [...messages.values()].map(({ messageId }) => messageId);
             schedules.clear();
             messages.clear();
+            await dropMessages(messageIds);
             if (names.size > 0) {
                 await deleteTasksNamed(names);
             }

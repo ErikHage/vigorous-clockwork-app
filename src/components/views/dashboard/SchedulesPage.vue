@@ -25,6 +25,7 @@
             <fr-text variant="body2">Once</fr-text>
             <fr-text variant="caption" muted>{{ formatDateTime(item.runAt) }}</fr-text>
           </template>
+          <fr-text v-else-if="item.runAfter" variant="body2">After {{ nameOf(item.runAfter) }}</fr-text>
           <template v-else>
             <fr-text variant="body2">{{ describe(item.cron) }}</fr-text>
             <fr-text variant="caption" muted>{{ item.cron }} ({{ item.timeZone }})</fr-text>
@@ -38,9 +39,11 @@
         <template #cell.state="{ item }"><fr-chip v-bind="stateOf(item)" size="small"/></template>
         <template #cell.actions="{ item }">
           <fr-inline gap="small" justify="end">
-            <fr-tooltip :text="item.running ? 'Already running' : 'Run now'">
-              <fr-icon-btn icon="mdi-play" :label="`Run ${item.name} now`" size="small"
-                           :disabled="item.running" @click="run(item)"/>
+            <fr-tooltip v-if="item.running" text="Stop">
+              <fr-icon-btn icon="mdi-stop" :label="`Stop ${item.name}`" size="small" @click="stop(item)"/>
+            </fr-tooltip>
+            <fr-tooltip v-else text="Run now">
+              <fr-icon-btn icon="mdi-play" :label="`Run ${item.name} now`" size="small" @click="run(item)"/>
             </fr-tooltip>
             <fr-tooltip :text="toggleHint(item)">
               <fr-icon-btn :icon="item.enabled ? 'mdi-pause' : 'mdi-play-pause'" size="small"
@@ -61,9 +64,11 @@
       </fr-data-table>
     </fr-card>
 
-    <schedule-dialog :show="editing" :task="selected" :copy-of="copied" :actions="actions" :preview="previewRuns"
-                     :on-submit="save" :on-cancel="closeDialogs"/>
-    <delete-schedule-dialog :show="deleting" :task="selected" :on-submit="remove" :on-cancel="closeDialogs"/>
+    <schedule-dialog :show="editing" :task="selected" :copy-of="copied" :actions="actions" :leaders="leaders"
+                     :preview="previewRuns" :on-submit="save" :on-cancel="closeDialogs"/>
+    <confirm-dialog :show="deleting" title="Delete this schedule?" confirm-text="Delete" failure="Couldn't delete. Try again."
+                    :text="`${selected?.name} won't run again. Its past runs stay in the list. This can't be undone.`"
+                    :on-submit="remove" :on-cancel="closeDialogs"/>
   </fr-page>
 </template>
 
@@ -72,9 +77,9 @@ import { mapActions, mapState } from "pinia";
 import {
   formatDateTime, FrBtn, FrCard, FrChip, FrDataTable, FrIconBtn, FrInline, FrPage, FrText, FrTooltip,
 } from "@feral-auth/vue-components";
-import DeleteScheduleDialog from "@/components/schedules/DeleteScheduleDialog.vue";
 import PausedAlert from "@/components/schedules/PausedAlert.vue";
 import ScheduleDialog from "@/components/schedules/ScheduleDialog.vue";
+import ConfirmDialog from "@/components/utils/ConfirmDialog.vue";
 import LoadErrors from "@/components/utils/LoadErrors.vue";
 import RefreshButton from "@/components/utils/RefreshButton.vue";
 import ResultChip from "@/components/utils/ResultChip.vue";
@@ -83,14 +88,14 @@ import { notify } from "@/store/notifications";
 import { describeCron } from "@/utils/cron";
 import { liveRefresh } from "@/utils/live-refresh";
 import { saveFailureMessage } from "@/utils/save-failures";
-import { isPastOneOff, stateOf } from "@/utils/schedules";
+import { isPastOneOff, possibleLeaders, stateOf } from "@/utils/schedules";
 
-/** The schedules: added, edited and deleted in dialogs, and run, paused and resumed from their rows. */
+/** The schedules: added, edited and deleted in dialogs, and run, stopped, paused and resumed from their rows. */
 export default {
   name: 'SchedulesPage',
 
   components: {
-    DeleteScheduleDialog, FrBtn, FrCard, FrChip, FrDataTable, FrIconBtn, FrInline, FrPage, FrText, FrTooltip,
+    ConfirmDialog, FrBtn, FrCard, FrChip, FrDataTable, FrIconBtn, FrInline, FrPage, FrText, FrTooltip,
     LoadErrors, PausedAlert, RefreshButton, ResultChip, ScheduleDialog,
   },
 
@@ -115,10 +120,18 @@ export default {
     };
   },
 
-  computed: mapState(useClockworkStore, ['tasks', 'actions', 'scheduler', 'isLoading']),
+  computed: {
+    ...mapState(useClockworkStore, ['tasks', 'actions', 'scheduler', 'isLoading']),
+
+    leaders() {
+      return possibleLeaders(this.tasks, this.selected);
+    },
+  },
 
   methods: {
-    ...mapActions(useClockworkStore, ['createTask', 'updateTask', 'setEnabled', 'deleteTask', 'runTask', 'setPaused', 'previewRuns']),
+    ...mapActions(useClockworkStore, [
+      'createTask', 'updateTask', 'setEnabled', 'deleteTask', 'runTask', 'stopTask', 'setPaused', 'previewRuns',
+    ]),
 
     formatDateTime,
     isPastOneOff,
@@ -126,6 +139,10 @@ export default {
 
     describe(cron) {
       return describeCron(cron).description ?? cron;
+    },
+
+    nameOf(taskId) {
+      return this.tasks.find(task => task.taskId === taskId)?.name ?? 'another';
     },
 
     toggleHint(task) {
@@ -182,6 +199,10 @@ export default {
 
     async run(task) {
       await this.change(() => this.runTask(task.taskId), `Started ${task.name}`, `Couldn't run ${task.name}`);
+    },
+
+    async stop(task) {
+      await this.change(() => this.stopTask(task.taskId), `Stopping ${task.name}`, `Couldn't stop ${task.name}`);
     },
 
     async toggle(task) {

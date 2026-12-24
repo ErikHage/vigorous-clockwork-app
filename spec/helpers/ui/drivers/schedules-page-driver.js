@@ -2,6 +2,7 @@ import { expectCount, expectDisabled, expectHidden, expectText, expectValue, exp
 import { createRoutedPageDriver } from './routed-page-driver';
 import { chooseOption } from './select';
 import { rowWith } from './table';
+import { says as saysOn } from './toast';
 
 export function createSchedulesPageDriver(page) {
     const row = name => rowWith(page, 'Schedules', name);
@@ -19,8 +20,7 @@ export function createSchedulesPageDriver(page) {
         await addDialog.getByRole('textbox', { name: /^Time/ }).press('Enter');
     };
 
-    const says = async text => expectVisible(
-        page.locator('.fr-snackbar-queue__toast').getByRole('status').filter({ hasText: text }), `saying "${text}"`);
+    const says = text => saysOn(page, text);
 
     const nextRunOf = name => row(name).getByRole('cell').nth(3);
     const stateOf = name => row(name).getByRole('cell').nth(5);
@@ -83,6 +83,39 @@ export function createSchedulesPageDriver(page) {
             await addDialog.getByRole('button', { name: 'Add' }).click();
         },
 
+        /** Fills the open dialog in to queue a message of `type`, once a year, and presses Add. */
+        async fillInMessageAndAdd({ name, type, content, cron }) {
+            await addDialog.getByLabel(/^Name/).fill(name);
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), 'QUEUE_MESSAGE');
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Type/ }), type);
+            await addDialog.getByLabel(/^Content/).fill(content);
+            await fillCron(addDialog, cron);
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async opensWithMessage(name, content) {
+            await press(name, `Edit ${name}`);
+            await expectValue(editDialog.getByLabel(/^Content/), content, `showing the message ${name} queues`);
+        },
+
+        /** Fills the open dialog in to run after the schedule named `leader`, and presses Add. */
+        async fillInFollowerAndAdd({ name, action, leader }) {
+            await addDialog.getByLabel(/^Name/).fill(name);
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), action);
+            await addDialog.getByRole('button', { name: 'After another', exact: true }).click();
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^After/ }), leader);
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async listsAsAfter(name, leader) {
+            await expectVisible(row(name).getByText(`After ${leader}`, { exact: true }), `listing ${name} as running after ${leader}`);
+        },
+
+        async stop(name) {
+            await press(name, `Stop ${name}`);
+            await says(`Stopping ${name}`);
+        },
+
         async wasAdded() {
             await says('Schedule added');
             await expectHidden(addDialog, 'closing the Add Schedule dialog');
@@ -116,7 +149,7 @@ export function createSchedulesPageDriver(page) {
         },
 
         async previewsFiveRunsAt(time) {
-            const runs = addDialog.getByRole('list', { name: 'Next five runs' }).getByRole('listitem');
+            const runs = addDialog.getByRole('list', { name: 'Next runs' }).getByRole('listitem');
 
             await expectCount(runs, 5, 'previewing the next runs');
             await expectCount(runs.filter({ hasText: time }), 5, `previewing the next runs, each at ${time}`);
@@ -212,7 +245,7 @@ export function createSchedulesPageDriver(page) {
         },
 
         async lastRunIs(name, result) {
-            await expectText(row(name).getByRole('cell').nth(4), result, `showing how the last run of ${name} ended`);
+            await expectText(row(name).getByRole('cell').nth(4), result, `showing how the last run of ${name} ended`, 12_000);
         },
     };
 }

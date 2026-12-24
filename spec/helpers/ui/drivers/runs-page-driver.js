@@ -10,9 +10,9 @@ export function createRunsPageDriver(page) {
     return {
         ...createRoutedPageDriver(page, { title: 'Runs', path: 'dashboard/runs' }),
 
-        async lists(name, result) {
+        async lists(name, result, started) {
             await expectVisible(row(name), `listing a run of ${name}`);
-            await expectText(row(name).getByRole('cell').nth(2), 'By hand', `showing how the run of ${name} was started`);
+            await expectText(row(name).getByRole('cell').nth(2), started, `showing how the run of ${name} was started`);
             await expectText(row(name).getByRole('cell').nth(5), result, `showing how the run of ${name} ended`);
         },
 

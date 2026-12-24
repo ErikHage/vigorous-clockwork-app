@@ -19,6 +19,44 @@ export function createSchedulesPage(world, driver) {
             await driver.wasAdded();
         },
 
+        /** Adds one that queues a LOG message. `schedule`, `content`. */
+        async addMessageSchedule(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), content: required() });
+            await driver.startAdding();
+            await driver.fillInMessageAndAdd({
+                name: world.nameSchedule(params.schedule), type: 'LOG', content: params.content, cron: YEARLY,
+            });
+            await driver.wasAdded();
+        },
+
+        /** Its Edit dialog shows the message it queues. `schedule`, `content`. */
+        async checkOpensWithMessage(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), content: required() });
+            await driver.opensWithMessage(world.scheduleNamed(params.schedule), params.content);
+        },
+
+        /** Adds one that runs after another. `schedule`, `action`, `after` (the other's alias). */
+        async addFollower(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), action: action(), after: alias() });
+            await driver.startAdding();
+            await driver.fillInFollowerAndAdd({
+                name: world.nameSchedule(params.schedule), action: params.action, leader: world.scheduleNamed(params.after),
+            });
+            await driver.wasAdded();
+        },
+
+        /** `schedule`, `after`. */
+        async checkFollowerListed(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), after: alias() });
+            await driver.listsAsAfter(world.scheduleNamed(params.schedule), world.scheduleNamed(params.after));
+        },
+
+        /** Stops the run under way. `schedule`. */
+        async stopSchedule(...args) {
+            const { schedule } = parseDslArgs(args, { schedule: alias() });
+            await driver.stop(world.scheduleNamed(schedule));
+        },
+
         /** Adds one through the plain choices. `schedule`, `action`, `days` such as Sat, Sun, `time` such as 9:30 PM. */
         async addWeekly(...args) {
             const params = parseDslArgs(args, {
@@ -185,7 +223,7 @@ export function createSchedulesPage(world, driver) {
             await driver.stateIs(world.scheduleNamed(params.schedule), capitalised(params.state));
         },
 
-        /** `schedule`, `result`. */
+        /** Shown at the page's next refresh, if not before. `schedule`, `result`. */
         async checkLastRun(...args) {
             const params = parseDslArgs(args, { schedule: alias(), result: result() });
             await driver.lastRunIs(world.scheduleNamed(params.schedule), capitalised(params.result));

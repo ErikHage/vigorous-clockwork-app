@@ -20,6 +20,13 @@ export function createDashboardPageDriver(page) {
             await expectVisible(itemIn('Recent failures', name), `listing ${name} among the recent failures`);
         },
 
+        /** Each total ends in a word, since what the service has done by now is unknown. */
+        async showsTheTotals() {
+            for (const [title, total] of [['Messages', /[\d,]+ processed/], ['Runs', /[\d,]+ succeeded/]]) {
+                await expectVisible(itemIn('Since the service started', title).getByText(total), `totalling the ${title.toLowerCase()}`);
+            }
+        },
+
         async showsTheCounts() {
             const main = page.getByRole('main');
 

@@ -1,17 +1,13 @@
 import { flushPromises } from '@vue/test-utils';
 import clockworkApi from '@/api/clockwork-api';
 import DashboardDefaultPage from '@/components/views/dashboard/DashboardDefaultPage.vue';
-import QueuePage from '@/components/views/dashboard/QueuePage.vue';
 import RunsPage from '@/components/views/dashboard/RunsPage.vue';
-import { answerWith, failedRun, message, processed, queue, run, task } from '../../helpers/clockwork';
-import { dialogTitled, findDialog } from '../../helpers/dialogs';
+import { answerWith, failedRun, metrics, queue, run, task } from '../../helpers/clockwork';
 import { buttonLabelled } from '../../helpers/fields';
 import { apiError } from '../../helpers/http-errors';
 import { mountPage, rowsOf } from '../../helpers/pages';
 
 vi.mock('@/api/clockwork-api');
-
-const longContent = `${'word '.repeat(30)}the end`;
 
 beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -43,6 +39,17 @@ describe('RunsPage', () => {
         expect(wrapper.find('tbody').text()).toBe('No runs match');
     });
 
+    it('shows a run that was stopped, and one that another started', async () => {
+        answerWith(clockworkApi, {
+            runs: [run({ result: 'STOPPED', error: 'Stopped by hand' }), run({ taskId: 't-3', taskName: 'after', trigger: 'AFTER_TASK' })],
+        });
+        const wrapper = await mountPage(RunsPage);
+        expect(rowsOf(wrapper, 'Runs')[1][2]).toBe('After another');
+
+        await buttonLabelled(wrapper, 'Stopped').trigger('click');
+        expect(rowsOf(wrapper, 'Runs').map(row => [row[0], row[5], row[7]])).toEqual([['nightly', 'Stopped', 'Stopped by hand']]);
+    });
+
     it('offers each schedule once, by its latest name', async () => {
         answerWith(clockworkApi, { runs: [run({ taskName: 'renamed', startedAt: '2026-12-23T09:00:00Z' }), run()] });
         const wrapper = await mountPage(RunsPage);
@@ -51,53 +58,24 @@ describe('RunsPage', () => {
     });
 });
 
-describe('QueuePage', () => {
-    it('shows the counts, and a tab each for what is waiting and what was processed, with long content cut short', async () => {
-        answerWith(clockworkApi, {
-            waiting: queue({ lowPriority: 1200, waiting: [message({ content: longContent })] }),
-            done: [processed({ messageId: 'm-2', status: 'FAILED', error: 'boom' })],
-        });
-        const wrapper = await mountPage(QueuePage);
-
-        expect(wrapper.text()).toContain('Low priority waiting1,200');
-        expect(rowsOf(wrapper, 'Waiting')[0][3]).toBe(`${longContent.slice(0, 80)}…`);
-        expect(wrapper.find('table[aria-label="Recently processed"]').exists()).toBe(false);
-
-        await wrapper.findAll('[role="tab"]').find(tab => tab.text() === 'Processed').trigger('click');
-        expect(wrapper.find('table[aria-label="Waiting"]').exists()).toBe(false);
-        expect(rowsOf(wrapper, 'Recently processed')[0].slice(0, 6)).toEqual([
-            'LOG', 'LOW', 'Dec 23, 2026, 4:00:05 AM', 'a note', 'Failed', 'boom',
-        ]);
-    });
-
-    it('explains the action on each table in a tooltip', async () => {
-        answerWith(clockworkApi, { waiting: queue({ waiting: [message()] }), done: [processed({ messageId: 'm-2' })] });
-        const wrapper = await mountPage(QueuePage);
-        const tooltips = () => wrapper.findAllComponents({ name: 'FrTooltip' }).map(tooltip => tooltip.props('text'));
-        expect(tooltips()).toEqual(['View message']);
-
-        await wrapper.findAll('[role="tab"]').find(tab => tab.text() === 'Processed').trigger('click');
-        expect(tooltips()).toEqual(['View message']);
-        expect(buttonLabelled(wrapper, 'View message m-2').exists()).toBe(true);
-    });
-
-    it('opens a message to all of its content', async () => {
-        answerWith(clockworkApi, { waiting: queue({ waiting: [message({ content: longContent })] }) });
-        const wrapper = await mountPage(QueuePage);
-        await buttonLabelled(wrapper, 'View message m-1').trigger('click');
-        await flushPromises();
-
-        const dialog = dialogTitled('Message');
-        expect(dialog.find('[aria-label="Content"]').text()).toContain('the end');
-        expect(dialog.text()).toContain('m-1');
-
-        await buttonLabelled(dialog, 'Close').trigger('click');
-        await flushPromises();
-        expect(findDialog('Message')).toBeUndefined();
-    });
-});
-
 describe('DashboardDefaultPage', () => {
+    it('totals the messages and the runs, with how many failed and how long the oldest has waited', async () => {
+        answerWith(clockworkApi, {
+            totals: metrics({
+                queue: { totalProcessed: 1500, totalFailed: 500, failureRate: 0.25, oldestWaitingSeconds: 12 }, runs: { totalSucceeded: 3 },
+            }),
+            waiting: queue({ paused: true }),
+        });
+        const wrapper = await mountPage(DashboardDefaultPage);
+        const totals = wrapper.find('[aria-label="Since the service started"]').text();
+
+        expect(totals).toContain('500 failed (25%)');
+        expect(totals).toContain('1,500 processed');
+        expect(totals).toContain('0 failed');
+        expect(totals).toContain('12\u00a0s');
+        expect(wrapper.find('.fr-alert').text()).toContain('The queue is paused');
+    });
+
     it('shows the counts, the next runs and the recent failures', async () => {
         answerWith(clockworkApi, { tasks: [task()], runs: [failedRun(), run()], waiting: queue({ highPriority: 3 }) });
         const wrapper = await mountPage(DashboardDefaultPage);

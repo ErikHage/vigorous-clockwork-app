@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 import { appUrl, browserChannel, serviceUrl, startHint } from './config';
 import { describeBlocked, guardNetwork, wiringHint } from '../support/network-guard';
 import { checkForResidue } from '../support/residue';
-import { getScheduler, listActions, probeApp } from '../support/service-client';
+import { getQueue, getScheduler, listActions, probeApp } from '../support/service-client';
 import { status } from '../support/status-codes';
 
 /**
@@ -23,6 +23,10 @@ export default async function globalSetup() {
     // Every test of what runs next would fail, and none would say why
     if ((await getScheduler()).body?.paused) {
         throw new Error('Everything is paused on the service. Press Resume all on the Schedules page, then run the suite again.');
+    }
+
+    if ((await getQueue()).body?.paused) {
+        throw new Error('The queue is paused on the service. Press Resume queue on the Queue page, then run the suite again.');
     }
 
     const app = await probeApp(appUrl);

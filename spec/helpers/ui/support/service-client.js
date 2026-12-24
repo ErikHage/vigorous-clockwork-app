@@ -39,6 +39,10 @@ export const runTask = taskId => call(`${serviceUrl}/scheduled-tasks/${taskId}/r
 export const deleteTask = taskId => call(`${serviceUrl}/scheduled-tasks/${taskId}`, 'DELETE');
 export const getScheduler = () => call(`${serviceUrl}/scheduler`);
 export const setPaused = paused => call(`${serviceUrl}/scheduler`, 'PUT', { paused });
+export const setQueuePaused = paused => call(`${serviceUrl}/queue`, 'PUT', { paused });
+export const getQueue = () => call(`${serviceUrl}/queue`);
+export const cancelMessage = messageId => call(`${serviceUrl}/messages/${messageId}/cancel`, 'POST');
+export const discardMessage = messageId => call(`${serviceUrl}/messages/${messageId}/discard`, 'POST');
 export const listRuns = () => call(`${serviceUrl}/task-runs`);
 export const enqueue = message => call(`${serviceUrl}/messages/enqueue`, 'POST', message);
 export const messageStatus = messageId => call(`${serviceUrl}/messages/${messageId}`);

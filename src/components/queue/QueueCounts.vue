@@ -1,5 +1,5 @@
 <template>
-  <fr-grid :min-item-width="180">
+  <fr-grid :min-item-width="150">
     <fr-card v-for="count in counts" :key="count.label">
       <fr-text variant="body2" muted>{{ count.label }}</fr-text>
       <fr-text variant="h4" as="div" tabular>{{ orDash(count.value?.toLocaleString()) }}</fr-text>
@@ -10,7 +10,7 @@
 <script>
 import { FrCard, FrGrid, FrText, orDash } from "@feral-auth/vue-components";
 
-/** How many messages wait at each priority, and how many there is room for. A dash until loaded. */
+/** How many messages there are of each kind, and how many there is room for. A dash until loaded. */
 export default {
   name: 'QueueCounts',
 
@@ -23,6 +23,8 @@ export default {
       return [
         { label: 'High priority waiting', value: this.queue.highPriority },
         { label: 'Low priority waiting', value: this.queue.lowPriority },
+        { label: 'To be retried', value: this.queue.retrying },
+        { label: 'Failed', value: this.queue.failed },
         { label: 'Capacity', value: this.queue.capacity },
       ];
     },

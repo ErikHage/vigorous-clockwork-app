@@ -67,7 +67,7 @@ describe('SchedulesPage', () => {
 
         expect(wrapper.findAllComponents({ name: 'FrTooltip' }).map(tooltip => tooltip.props('text'))).toEqual([
             'Run now', 'Pause', 'Edit', 'Duplicate', 'Delete',
-            'Already running', 'Resume', 'Edit', 'Duplicate', 'Delete',
+            'Stop', 'Resume', 'Edit', 'Duplicate', 'Delete',
         ]);
     });
 
@@ -95,7 +95,7 @@ describe('SchedulesPage', () => {
         await press(dialog, 'Add');
 
         expect(clockworkApi.createTask).toHaveBeenCalledWith({
-            name: 'hourly', action: 'TEST_FAIL', cron: '0 * * * *', timeZone: 'America/New_York', enabled: true,
+            name: 'hourly', action: 'TEST_FAIL', settings: {}, cron: '0 * * * *', timeZone: 'America/New_York', enabled: true,
             timeoutSeconds: 300, retries: 0,
         });
         expect(findDialog('Add Schedule')).toBeUndefined();
@@ -173,10 +173,10 @@ describe('SchedulesPage', () => {
         await settle();
 
         expect(clockworkApi.previewRuns.mock.calls).toEqual([['0 21 * * 1-5', 'America/New_York']]);
-        expect(dialog.find('[aria-label="Next five runs"]').text()).toContain('Thu, Dec 24, 2026, 9:00 PM');
+        expect(dialog.find('[aria-label="Next runs"]').text()).toContain('Thu, Dec 24, 2026, 9:00 PM');
 
         await type(dialog, 'Cron', '0 22 * * *');
-        expect(dialog.find('[aria-label="Next five runs"]').exists()).toBe(false);
+        expect(dialog.find('[aria-label="Next runs"]').exists()).toBe(false);
     });
 
     it('will not add a cron the service says never runs, but does without a preview it cannot get', async () => {
@@ -223,7 +223,8 @@ describe('SchedulesPage', () => {
         await press(dialog, 'Add');
 
         expect(clockworkApi.createTask).toHaveBeenCalledWith({
-            name: 'tidy up', action: 'TEST_FAIL', runAt: '2126-01-01T14:30:00.000Z', enabled: true, timeoutSeconds: 60, retries: 2,
+            name: 'tidy up', action: 'TEST_FAIL', settings: {}, runAt: '2126-01-01T14:30:00.000Z', enabled: true, timeoutSeconds: 60,
+            retries: 2,
         });
     });
 
@@ -253,14 +254,14 @@ describe('SchedulesPage', () => {
 
     it('adds a copy, starting from all of its settings but a time that has gone', async () => {
         answerWith(clockworkApi, {
-            tasks: [task({ timeoutSeconds: 9, retries: 3, enabled: false }), oneOff({ runAt: '2026-01-02T15:00:00Z', enabled: false })],
+            tasks: [task({ settings: { text: 'hi' }, timeoutSeconds: 9, retries: 3, enabled: false }), oneOff({ runAt: '2026-01-02T15:00:00Z', enabled: false })],
         });
         const wrapper = await mountPage(SchedulesPage);
         await press(wrapper, 'Duplicate nightly');
         await press(dialogTitled('Add Schedule'), 'Add');
 
         expect(clockworkApi.createTask).toHaveBeenCalledWith({
-            name: 'nightly copy', action: 'LOG_HEARTBEAT', cron: '0 2 * * *', timeZone: 'America/New_York',
+            name: 'nightly copy', action: 'LOG_HEARTBEAT', settings: { text: 'hi' }, cron: '0 2 * * *', timeZone: 'America/New_York',
             timeoutSeconds: 9, retries: 3, enabled: false,
         });
 
@@ -308,6 +309,64 @@ describe('SchedulesPage', () => {
         clockworkApi.runTask.mockRejectedValue(apiError(409, serviceRefusal('Task is already running')));
         await press(wrapper, 'Run nightly now');
         expect(lastMessage()).toEqual({ color: 'error', text: "Couldn't run nightly: Task is already running" });
+    });
+
+    it('asks for what the chosen action takes, and starts afresh when another is chosen', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Edit nightly');
+        const dialog = dialogTitled('Edit Schedule');
+        const canSave = () => buttonLabelled(dialog, 'Save').attributes('disabled') === undefined;
+        expect(inputLabelled(dialog, 'Text').element.value).toBe('Heartbeat');
+
+        await choose(wrapper, 'Action', 'TEST_SLOW');
+        expect(inputLabelled(dialog, 'Seconds').element.value).toBe('5');
+        await type(dialog, 'Seconds', '');
+        expect(canSave()).toBe(false);
+        await type(dialog, 'Seconds', '7');
+        await press(dialog, 'Save');
+        expect(clockworkApi.updateTask).toHaveBeenLastCalledWith('t-1', expect.objectContaining({ action: 'TEST_SLOW', settings: { seconds: 7 } }));
+
+        await press(wrapper, 'Edit nightly');
+        await choose(wrapper, 'Action', 'QUEUE_MESSAGE');
+        expect(canSave()).toBe(false);
+        await choose(wrapper, 'Type', 'LOG');
+        await type(dialog, 'Content', 'from a schedule');
+        await press(dialog, 'Save');
+        expect(clockworkApi.updateTask).toHaveBeenLastCalledWith('t-1', expect.objectContaining({
+            action: 'QUEUE_MESSAGE', settings: { type: 'LOG', content: 'from a schedule' },
+        }));
+    });
+
+    it('runs one after another, never after itself', async () => {
+        answerWith(clockworkApi, { tasks: [task(), task({ taskId: 't-2', name: 'report', cron: null, timeZone: null, runAfter: 't-1', nextRunAt: null })] });
+        const wrapper = await mountPage(SchedulesPage);
+        expect(rowsOf(wrapper, 'Schedules')[1].slice(2, 6)).toEqual(['After nightly', '—', 'Never run', 'Active']);
+
+        await press(wrapper, 'Add');
+        const dialog = dialogTitled('Add Schedule');
+        await type(dialog, 'Name', 'tidy up');
+        await choose(wrapper, 'Action', 'TEST_FAIL');
+        await press(dialog, 'After another');
+        expect(buttonLabelled(dialog, 'Add').attributes('disabled')).toBeDefined();
+        await choose(wrapper, 'After', 't-2');
+        await press(dialog, 'Add');
+        expect(clockworkApi.createTask).toHaveBeenCalledWith({
+            name: 'tidy up', action: 'TEST_FAIL', settings: {}, runAfter: 't-2', timeoutSeconds: 300, retries: 0, enabled: true,
+        });
+
+        await press(wrapper, 'Edit report');
+        const after = wrapper.findAllComponents({ name: 'FrSelect' }).find(each => each.props('label') === 'After');
+        expect(after.props('modelValue')).toBe('t-1');
+        expect(after.props('options').map(({ name }) => name)).toEqual(['nightly']);
+    });
+
+    it('stops a run under way', async () => {
+        answerWith(clockworkApi, { tasks: [task({ running: true })] });
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Stop nightly');
+
+        expect(clockworkApi.stopTask).toHaveBeenCalledWith('t-1');
+        expect(lastMessage()).toEqual({ color: 'success', text: 'Stopping nightly' });
     });
 
     it('pauses a schedule, and resumes a paused one', async () => {

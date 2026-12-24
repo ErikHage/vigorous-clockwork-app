@@ -25,6 +25,12 @@ export function createDashboardPage(world, driver) {
             await driver.listsFailureOf(world.scheduleNamed(schedule));
         },
 
+        /** How much the service has done since it started. No parameters. */
+        async checkTotalsShown(...args) {
+            parseDslArgs(args, {});
+            await driver.showsTheTotals();
+        },
+
         /** The queue's counts and its capacity, as numbers. No parameters. */
         async checkQueueCounted(...args) {
             parseDslArgs(args, {});

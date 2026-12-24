@@ -14,15 +14,41 @@ describe('clockwork-api', () => {
     it.each([
         ['listTasks', '/scheduled-tasks', { tasks: ['a'] }, ['a']],
         ['listRuns', '/task-runs', { runs: ['b'] }, ['b']],
-        ['listActions', '/actions', { actions: ['c'] }, ['c']],
+        ['listActions', '/actions', { actions: ['c'], settings: { c: ['s'] } }, [{ name: 'c', settings: ['s'] }]],
         ['getScheduler', '/scheduler', { paused: true }, { paused: true }],
         ['getQueue', '/queue', { capacity: 5 }, { capacity: 5 }],
         ['listProcessed', '/queue/processed', { messages: ['d'] }, ['d']],
+        ['listFailed', '/queue/failed', { messages: ['e'] }, ['e']],
+        ['getMetrics', '/metrics', { queue: {} }, { queue: {} }],
     ])('%s reads %s', async (call, path, data, expected) => {
         axios.get.mockResolvedValue({ data });
 
         expect(await clockworkApi[call]()).toEqual(expected);
         expect(axios.get).toHaveBeenCalledWith(base + path);
+    });
+
+    it('sends, cancels, resends and discards a message', async () => {
+        axios.post.mockResolvedValue({ data: { messageId: 'm', response: 'queued' } });
+
+        expect(await clockworkApi.sendMessage({ type: 'LOG' })).toEqual({ messageId: 'm', response: 'queued' });
+        await clockworkApi.cancelMessage('a/b');
+        await clockworkApi.resendMessage('a/b');
+        await clockworkApi.resendMessage('a/b', '');
+        await clockworkApi.discardMessage('a/b');
+
+        expect(axios.post.mock.calls).toEqual([
+            [`${base}/messages/enqueue`, { type: 'LOG' }], [`${base}/messages/a%2Fb/cancel`],
+            [`${base}/messages/a%2Fb/resend`, undefined], [`${base}/messages/a%2Fb/resend`, { content: '' }],
+            [`${base}/messages/a%2Fb/discard`],
+        ]);
+    });
+
+    it('stops a run, and pauses the queue', async () => {
+        await clockworkApi.stopTask('a/b');
+        await clockworkApi.setQueuePaused(true);
+
+        expect(axios.post).toHaveBeenCalledWith(`${base}/scheduled-tasks/a%2Fb/stop`);
+        expect(axios.put).toHaveBeenCalledWith(`${base}/queue`, { paused: true });
     });
 
     it('adds, changes, deletes and runs a schedule', async () => {

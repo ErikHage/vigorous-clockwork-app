@@ -1,9 +1,26 @@
 // The service's records, as it answers with them
 
+function setting(overrides) {
+    return { description: 'What it is for', required: false, defaultValue: null, choices: [], min: null, max: null, ...overrides };
+}
+
 export const task = (overrides = {}) => ({
-    taskId: 't-1', name: 'nightly', action: 'LOG_HEARTBEAT', cron: '0 2 * * *', timeZone: 'America/New_York',
-    runAt: null, enabled: true, timeoutSeconds: 300, retries: 0, running: false, nextRunAt: '2026-12-24T07:00:00Z', lastRun: null, ...overrides,
+    taskId: 't-1', name: 'nightly', action: 'LOG_HEARTBEAT', settings: { text: 'Heartbeat' }, cron: '0 2 * * *',
+    timeZone: 'America/New_York', runAt: null, runAfter: null, enabled: true, timeoutSeconds: 300, retries: 0, running: false, nextRunAt: '2026-12-24T07:00:00Z', lastRun: null, ...overrides,
 });
+
+/** What a schedule can run, with a setting of each kind among them. */
+export const actions = [
+    { name: 'LOG_HEARTBEAT', settings: [setting({ name: 'text', kind: 'TEXT', defaultValue: 'Heartbeat', max: 200 })] },
+    {
+        name: 'QUEUE_MESSAGE', settings: [
+            setting({ name: 'type', kind: 'CHOICE', required: true, choices: ['LOG', 'TEST_HP'] }),
+            setting({ name: 'content', kind: 'TEXT', defaultValue: '', max: 10_000 }),
+        ],
+    },
+    { name: 'TEST_FAIL', settings: [] },
+    { name: 'TEST_SLOW', settings: [setting({ name: 'seconds', kind: 'NUMBER', defaultValue: 5, min: 1, max: 3600 })] },
+];
 
 /** One that runs once, still to come unless told otherwise. */
 export const oneOff = (overrides = {}) => task({
@@ -23,17 +40,37 @@ export const failedRun = (overrides = {}) => run({
 });
 
 export const message = (overrides = {}) => ({
-    messageId: 'm-1', type: 'LOG', priority: 'LOW', content: 'a note', receivedAt: '2026-12-23T09:00:00Z', ...overrides,
+    messageId: 'm-1', type: 'LOG', priority: 'LOW', content: 'a note', receivedAt: '2026-12-23T09:00:00Z',
+    timeoutSeconds: 300, retries: 3, idempotencyKey: null, status: 'QUEUED', attempts: 0, startedAt: null, nextAttemptAt: null,
+    finishedAt: null, error: null, ...overrides,
 });
 
 export const processed = (overrides = {}) => ({
-    ...message(), finishedAt: '2026-12-23T09:00:05Z', status: 'PROCESSED', error: null, ...overrides,
+    ...message(), finishedAt: '2026-12-23T09:00:05Z', status: 'PROCESSED', attempts: 1, ...overrides,
 });
 
-export const queue = (overrides = {}) => ({ capacity: 10000, highPriority: 0, lowPriority: 0, waiting: [], ...overrides });
+export const failedMessage = (overrides = {}) => processed({
+    messageId: 'm-9', type: 'TEST_FAIL', status: 'FAILED', attempts: 4, error: 'IllegalStateException: boom', ...overrides,
+});
+
+export const queue = (overrides = {}) => ({
+    capacity: 10000, paused: false, highPriority: 0, lowPriority: 0, retrying: 0, failed: 0, processing: [], waiting: [],
+    nextRetries: [], ...overrides,
+});
+
+export const metrics = ({ queue: ofQueue = {}, runs = {} } = {}) => ({
+    startedAt: '2026-12-23T07:00:00Z',
+    queue: {
+        waiting: 0, oldestWaitingSeconds: null, retrying: 0, processing: 0, inFailedList: 0, totalProcessed: 0, totalFailed: 0,
+        totalCancelled: 0, failureRate: null, ...ofQueue,
+    },
+    runs: { running: 0, totalSucceeded: 0, totalFailed: 0, totalStopped: 0, failureRate: null, ...runs },
+});
 
 /** Answers every read of a mocked clockwork-api with these, or with nothing to show. */
-export function answerWith(api, { tasks = [], runs = [], actions = ['LOG_HEARTBEAT', 'TEST_FAIL'], waiting = queue(), done = [], paused = false } = {}) {
+export function answerWith(api, {
+    tasks = [], runs = [], waiting = queue(), done = [], failed = [], totals = metrics(), paused = false,
+} = {}) {
     api.listTasks.mockResolvedValue(tasks);
     api.listRuns.mockResolvedValue(runs);
     api.listActions.mockResolvedValue(actions);
@@ -41,4 +78,6 @@ export function answerWith(api, { tasks = [], runs = [], actions = ['LOG_HEARTBE
     api.previewRuns.mockResolvedValue([]);
     api.getQueue.mockResolvedValue(waiting);
     api.listProcessed.mockResolvedValue(done);
+    api.listFailed.mockResolvedValue(failed);
+    api.getMetrics.mockResolvedValue(totals);
 }

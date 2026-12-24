@@ -13,6 +13,14 @@
       <fr-text v-if="message.finishedAt" variant="body2" muted>
         Finished {{ formatDateTime(message.finishedAt, { seconds: true }) }}
       </fr-text>
+      <fr-text variant="body2" muted>
+        {{ attempts }}. Stopped after {{ message.timeoutSeconds.toLocaleString() }} s, and retried up to
+        {{ message.retries }} {{ message.retries === 1 ? 'time' : 'times' }}
+      </fr-text>
+      <fr-text v-if="message.nextAttemptAt" variant="body2" muted>
+        Next attempt {{ formatDateTime(message.nextAttemptAt, { seconds: true }) }}
+      </fr-text>
+      <fr-text v-if="message.idempotencyKey" variant="body2" muted break-words>Key {{ message.idempotencyKey }}</fr-text>
       <fr-alert v-if="message.error" color="danger" :text="message.error"/>
       <fr-code-block label="Content" copyable :max-height="400">{{ message.content }}</fr-code-block>
     </fr-stack>
@@ -33,6 +41,13 @@ export default {
   props: {
     message: { type: Object, default: null },
     onClose: { type: Function, required: true },
+  },
+
+  computed: {
+    attempts() {
+      const { attempts } = this.message;
+      return attempts === 0 ? 'Not tried yet' : `Tried ${attempts === 1 ? 'once' : `${attempts} times`}`;
+    },
   },
 
   methods: { formatDateTime },

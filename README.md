@@ -2,14 +2,18 @@
 
 Shows and controls [vigorous-clockwork-service](https://github.com/ErikHage/vigorous-clockwork-service):
 
-- **Dashboard**: how many messages are waiting, the next runs, and the recent failures.
-- **Schedules**: repeating ones and one-offs. Add, edit, duplicate, pause, run now and delete, or pause
-  everything at once. How often one repeats is picked in plain choices, such as every week on some days, or
+- **Dashboard**: how many messages are waiting, the next runs, the recent failures, and the totals since the
+  service started.
+- **Schedules**: repeating ones, one-offs, and ones that run after another. Add, edit, duplicate, pause, run
+  now, stop and delete, or pause everything at once. The form asks for what the chosen action needs, such as
+  the message to queue. How often one repeats is picked in plain choices, such as every week on some days, or
   typed as a cron. The form shows the next five runs, and takes a time limit and retries. The service keeps
   schedules in memory, so a restart loses them.
 - **Runs**: the last 200 finished runs, by schedule and by result, with what each did, how many
   attempts it took, and why it failed.
-- **Queue**: what is waiting, and the last 200 messages processed, with their content.
+- **Queue**: what is waiting, the last 200 messages finished with, and those that failed for good, with their
+  content. Send a message, cancel a waiting one, resend a failed one, corrected if need be, or discard it, and
+  pause the queue.
 
 Each page refreshes every five seconds while its tab is visible.
 
