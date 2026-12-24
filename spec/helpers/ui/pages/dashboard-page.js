@@ -1,0 +1,34 @@
+import { parseDslArgs } from '@feral-auth/ts-simple-dsl';
+
+import { alias } from '../params';
+import { routedPageSteps } from './routed-page';
+
+export function createDashboardPage(world, driver) {
+    return {
+        ...routedPageSteps(driver),
+
+        /** Goes to the app's own address, with no page named. No parameters. */
+        async openTheApp(...args) {
+            parseDslArgs(args, {});
+            await driver.openTheApp();
+        },
+
+        /** `schedule`. */
+        async checkNextRunListed(...args) {
+            const { schedule } = parseDslArgs(args, { schedule: alias() });
+            await driver.listsNextRunOf(world.scheduleNamed(schedule));
+        },
+
+        /** `schedule`. */
+        async checkFailureListed(...args) {
+            const { schedule } = parseDslArgs(args, { schedule: alias() });
+            await driver.listsFailureOf(world.scheduleNamed(schedule));
+        },
+
+        /** The queue's counts and its capacity, as numbers. No parameters. */
+        async checkQueueCounted(...args) {
+            parseDslArgs(args, {});
+            await driver.showsTheCounts();
+        },
+    };
+}

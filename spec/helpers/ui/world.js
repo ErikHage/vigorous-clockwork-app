@@ -1,0 +1,54 @@
+import { randomBytes } from 'node:crypto';
+
+import { createDrivers } from './drivers/drivers';
+import { deleteTasksNamed, FIXTURE_PREFIX } from './support/residue';
+
+/**
+ * What a spec has named so far, plus the drivers for this test.
+ *
+ * Page objects are stateless; anything named on one page and checked on another lives here. A
+ * spec's `schedule: nightly` is really `ui-nightly-<8 hex>`, unique to the test. It's registered
+ * before anything is made, so a step that fails half way is still cleaned up.
+ */
+export function createWorld(page) {
+    const schedules = new Map();
+    const messages = new Map();
+    const unique = alias => `${FIXTURE_PREFIX}${alias}-${randomBytes(4).toString('hex')}`;
+
+    const named = (kind, map, alias, howTo) => {
+        if (!map.has(alias)) {
+            throw new Error(`no ${kind} called "${alias}" in this test -- ${howTo} first`);
+        }
+        return map.get(alias);
+    };
+
+    return {
+        drivers: createDrivers(page),
+
+        /** Names a new schedule, and returns its real name. */
+        nameSchedule(alias) {
+            schedules.set(alias, unique(alias));
+            return schedules.get(alias);
+        },
+
+        scheduleNamed: alias => named('schedule', schedules, alias, 'add one with schedulesPage or clockwork'),
+
+        /** Real content for a message: the words given, and an ending that tells it from any other. */
+        contentFor: (alias, words) => `${words} ${unique(alias)}`,
+
+        nameMessage(alias, message) {
+            messages.set(alias, message);
+        },
+
+        messageNamed: alias => named('message', messages, alias, 'send one with clockwork'),
+
+        async cleanup() {
+            const names = new Set(schedules.values());
+            schedules.clear();
+            messages.clear();
+            if (names.size > 0) {
+                await deleteTasksNamed(names);
+            }
+        },
+    };
+}

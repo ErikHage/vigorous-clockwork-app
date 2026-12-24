@@ -1,0 +1,77 @@
+import { test } from '../helpers/ui/ui-test';
+
+test('adds a schedule', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+    await schedulesPage.addSchedule('schedule: nightly', 'action: LOG_HEARTBEAT', 'cron: 0 2 * * *');
+
+    await schedulesPage.checkScheduleListed('schedule: nightly', 'cron: 0 2 * * *');
+    await schedulesPage.checkState('schedule: nightly', 'state: active');
+});
+
+test('says what a cron means as it is typed', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+
+    await schedulesPage.checkCronDescribed('cron: 0 9 13 * 5', 'description: At 09:00 AM, on day 13 of the month, or on Friday');
+});
+
+test('says why the service refused a schedule', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+
+    await schedulesPage.checkAddIsRejected('cron: 0 0 31 2 *', 'reason: cron never runs: no date');
+});
+
+test('edits a schedule', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: before', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+    await schedulesPage.editSchedule('schedule: before', 'new-name: after', 'cron: 15 4 * * *');
+
+    await schedulesPage.checkScheduleListed('schedule: after', 'cron: 15 4 * * *');
+    await schedulesPage.checkScheduleNoLongerListed('schedule: before');
+});
+
+test('pauses a schedule and resumes it', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: job', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+
+    await schedulesPage.pauseSchedule('schedule: job');
+    await schedulesPage.checkState('schedule: job', 'state: paused');
+
+    await schedulesPage.resumeSchedule('schedule: job');
+    await schedulesPage.checkState('schedule: job', 'state: active');
+});
+
+test('explains each action in a tooltip', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: job', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+
+    await schedulesPage.checkActionsExplained('schedule: job');
+});
+
+test('deletes a schedule, after asking', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: job', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+    await schedulesPage.deleteSchedule('schedule: job');
+
+    await schedulesPage.checkScheduleNoLongerListed('schedule: job');
+});
+
+test('runs a schedule now, and shows how it ended', async ({ schedulesPage, runsPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: good', 'action: LOG_HEARTBEAT');
+    await clockwork.hasSchedule('schedule: broken', 'action: TEST_FAIL');
+    await schedulesPage.open();
+    await schedulesPage.runSchedule('schedule: good');
+    await schedulesPage.checkLastRun('schedule: good', 'result: succeeded');
+    await schedulesPage.runSchedule('schedule: broken');
+    await schedulesPage.checkLastRun('schedule: broken', 'result: failed');
+
+    await runsPage.openFromTheDrawer();
+    await runsPage.checkRunListed('schedule: good', 'result: succeeded');
+});
+
+test('shows a change made elsewhere without being asked', async ({ schedulesPage, clockwork }) => {
+    await schedulesPage.open();
+    await schedulesPage.checkIsShown();
+    await clockwork.hasSchedule('schedule: elsewhere', 'action: LOG_HEARTBEAT');
+
+    await schedulesPage.checkScheduleAppearsByItself('schedule: elsewhere');
+});

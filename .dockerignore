@@ -1,0 +1,22 @@
+# The image is built from the source alone. Keep everything local out of the build context
+test-results
+playwright-report
+
+# npm's token, if a local .npmrc holds one
+.npmrc
+
+# Installed and built inside the image; a copy from the host would replace
+# the image's own node_modules with this platform's binaries
+node_modules
+dist
+
+.git
+*.pid
+coverage
+.env.local
+.env.*.local
+.idea
+.vscode
+.DS_Store
+*.log
+
