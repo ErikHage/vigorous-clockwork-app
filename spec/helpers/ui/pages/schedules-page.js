@@ -29,6 +29,14 @@ export function createSchedulesPage(world, driver) {
             await driver.wasAdded();
         },
 
+        /** Tries to add one that calls an address the service doesn't allow. `url`, `reason` (how it starts). */
+        async checkCallIsRejected(...args) {
+            const params = parseDslArgs(args, { url: required(), reason: required() });
+            await driver.startAdding();
+            await driver.fillInCallAndAdd({ name: world.nameSchedule('rejected'), url: params.url, cron: YEARLY });
+            await driver.rejectsCallBecause(params.reason);
+        },
+
         /** Its Edit dialog shows the message it queues. `schedule`, `content`. */
         async checkOpensWithMessage(...args) {
             const params = parseDslArgs(args, { schedule: alias(), content: required() });

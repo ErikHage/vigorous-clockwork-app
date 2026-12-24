@@ -101,11 +101,15 @@ describe('QueuePage', () => {
         await press(wrapper, 'Send');
         const dialog = dialogTitled('Send Message');
         const typeField = wrapper.findAllComponents({ name: 'FrSelect' }).find(each => each.props('label') === 'Type');
-        expect(typeField.props('options')).toEqual(['LOG', 'TEST_HP']);
+        expect(typeField.props('options')).toEqual(['LOG', 'TEST_HP', 'CALL_URL']);
         expect(buttonLabelled(dialog, 'Send').attributes('disabled')).toBeDefined();
 
-        typeField.vm.$emit('update:modelValue', 'LOG');
+        await typeField.vm.$emit('update:modelValue', 'CALL_URL');
+        await flushPromises();
+        expect(dialog.text()).toContain('JSON, such as {"url"');
+        await typeField.vm.$emit('update:modelValue', 'LOG');
         await type(dialog, 'Content', 'hello');
+        expect(dialog.text()).not.toContain('JSON, such as');
         await type(dialog, 'Retries', '11');
         expect(buttonLabelled(dialog, 'Send').attributes('disabled')).toBeDefined();
         await type(dialog, 'Retries', '1');

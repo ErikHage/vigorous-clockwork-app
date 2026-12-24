@@ -6,8 +6,9 @@ Shows and controls [vigorous-clockwork-service](https://github.com/ErikHage/vigo
   service started.
 - **Schedules**: repeating ones, one-offs, and ones that run after another. Add, edit, duplicate, pause, run
   now, stop and delete, or pause everything at once. The form asks for what the chosen action needs, such as
-  the message to queue. How often one repeats is picked in plain choices, such as every week on some days, or
-  typed as a cron. The form shows the next five runs, and takes a time limit and retries. The service keeps
+  the message to queue, or the address to call and the answer to expect. The service calls only the sites that
+  its own configuration allows. How often one repeats is picked in plain choices, such as every week on some days, or
+  typed as a cron. The form shows the next runs, up to five, and takes a time limit and retries. The service keeps
   schedules in memory, so a restart loses them.
 - **Runs**: the last 200 finished runs, by schedule and by result, with what each did, how many
   attempts it took, and why it failed.

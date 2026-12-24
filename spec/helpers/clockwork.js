@@ -13,8 +13,17 @@ export const task = (overrides = {}) => ({
 export const actions = [
     { name: 'LOG_HEARTBEAT', settings: [setting({ name: 'text', kind: 'TEXT', defaultValue: 'Heartbeat', max: 200 })] },
     {
+        name: 'CALL_URL', settings: [
+            setting({ name: 'url', kind: 'TEXT', required: true, max: 2_000 }),
+            setting({ name: 'method', kind: 'CHOICE', defaultValue: 'GET', choices: ['GET', 'POST'] }),
+            setting({ name: 'expectedStatus', kind: 'NUMBER', defaultValue: 200, min: 100, max: 599 }),
+            setting({ name: 'expectedText', kind: 'TEXT', defaultValue: '', max: 200 }),
+            setting({ name: 'body', kind: 'TEXT', defaultValue: '', max: 10_000 }),
+        ],
+    },
+    {
         name: 'QUEUE_MESSAGE', settings: [
-            setting({ name: 'type', kind: 'CHOICE', required: true, choices: ['LOG', 'TEST_HP'] }),
+            setting({ name: 'type', kind: 'CHOICE', required: true, choices: ['LOG', 'TEST_HP', 'CALL_URL'] }),
             setting({ name: 'content', kind: 'TEXT', defaultValue: '', max: 10_000 }),
         ],
     },

@@ -52,7 +52,7 @@
           <fr-toggle-switch v-model="form.enabled" label="Enabled" description="A paused schedule runs only by hand"/>
           <!-- Last, as it comes and goes while the choices change -->
           <div v-if="form.kind === 'repeats' && nextRuns.length">
-            <fr-text variant="body2" muted>Next runs</fr-text>
+            <fr-text variant="body2" muted>{{ nextRuns.length > 1 ? 'Next runs' : 'Next run' }}</fr-text>
             <fr-list size="small" aria-label="Next runs">
               <fr-list-item v-for="at in nextRuns" :key="at" :title="formatRunIn(previewed.timeZone, at)"/>
             </fr-list>
@@ -195,7 +195,9 @@ export default {
 
     nextRuns() {
       // Fewer beside an action with several settings, or the dialog wouldn't fit a laptop's screen
-      return this.isPreviewCurrent ? this.previewed.runs.slice(0, this.definitions.length > 1 ? 3 : 5) : [];
+      const settings = this.definitions.length;
+      const shown = settings > 2 ? 1 : settings > 1 ? 3 : 5;
+      return this.isPreviewCurrent ? this.previewed.runs.slice(0, shown) : [];
     },
 
     // Nothing to complain of until there is a cron. A field that keeps it from being made says so itself

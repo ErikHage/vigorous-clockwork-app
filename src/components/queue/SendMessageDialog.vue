@@ -13,7 +13,7 @@
     <fr-stack>
       <fr-alert v-if="sendError" color="danger" :text="sendError"/>
       <fr-select v-model="form.type" label="Type" :options="types" :option-label="type => type" required/>
-      <fr-textarea v-model="form.content" label="Content" :rows="3"/>
+      <fr-textarea v-model="form.content" label="Content" :rows="3" :hint="contentHint" persistent-hint/>
       <fr-grid :min-item-width="160">
         <fr-text-field v-model="form.timeoutSeconds" label="Time limit" type="number" suffix="seconds" required
                        :error="timeoutError"/>
@@ -32,6 +32,11 @@ import { wholeNumberError } from "@/utils/numbers";
 import { saveFailureMessage } from "@/utils/save-failures";
 
 const MAX_KEY = 200;
+
+// What the types that need more than plain text take
+const CONTENT_HINTS = {
+  CALL_URL: 'JSON, such as {"url": "https://example.com"}. It can also have method, body, expectedStatus and expectedText',
+};
 
 const emptyForm = () => ({ type: null, content: '', timeoutSeconds: 300, retries: 3, key: '' });
 
@@ -64,6 +69,10 @@ export default {
   },
 
   computed: {
+    contentHint() {
+      return CONTENT_HINTS[this.form.type];
+    },
+
     timeoutError() {
       return wholeNumberError(this.form.timeoutSeconds, 1, 86_400);
     },

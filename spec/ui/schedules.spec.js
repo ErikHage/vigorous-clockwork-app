@@ -126,6 +126,13 @@ test('adds a schedule that queues a message', async ({ schedulesPage }) => {
     await schedulesPage.checkOpensWithMessage('schedule: reminder', 'content: water the plants');
 });
 
+// The only call the suite asks for: one that the service refuses, whatever addresses it was started with
+test('says why the service would refuse to call an address', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+
+    await schedulesPage.checkCallIsRejected('url: http://unlisted.test/health', 'reason: http://unlisted.test is not an allowed address');
+});
+
 test('runs one schedule after another', async ({ schedulesPage, runsPage, clockwork }) => {
     await clockwork.hasSchedule('schedule: backup', 'action: LOG_HEARTBEAT');
     await schedulesPage.open();

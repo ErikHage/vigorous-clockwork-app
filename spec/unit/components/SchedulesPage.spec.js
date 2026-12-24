@@ -337,6 +337,25 @@ describe('SchedulesPage', () => {
         }));
     });
 
+    it('adds one that calls an address, and keeps it open with the reason when that is not allowed', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Edit nightly');
+        const dialog = dialogTitled('Edit Schedule');
+        await choose(wrapper, 'Action', 'CALL_URL');
+        await type(dialog, 'URL', 'http://localhost:3000/health');
+        await type(dialog, 'Expected text', 'UP');
+        clockworkApi.updateTask.mockRejectedValueOnce(apiError(400, serviceRefusal('http://localhost:3000 is not an allowed address')));
+
+        await press(dialog, 'Save');
+
+        expect(clockworkApi.updateTask).toHaveBeenLastCalledWith('t-1', expect.objectContaining({
+            action: 'CALL_URL', settings: {
+                url: 'http://localhost:3000/health', method: 'GET', expectedStatus: 200, expectedText: 'UP', body: '',
+            },
+        }));
+        expect(dialogTitled('Edit Schedule').text()).toContain('http://localhost:3000 is not an allowed address');
+    });
+
     it('runs one after another, never after itself', async () => {
         answerWith(clockworkApi, { tasks: [task(), task({ taskId: 't-2', name: 'report', cron: null, timeZone: null, runAfter: 't-1', nextRunAt: null })] });
         const wrapper = await mountPage(SchedulesPage);

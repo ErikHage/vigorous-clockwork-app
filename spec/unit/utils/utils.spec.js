@@ -1,4 +1,4 @@
-import { valueError, valuesToSend, valuesWithDefaults } from '@/utils/action-settings';
+import { labelOf, rowsOf, valueError, valuesToSend, valuesWithDefaults } from '@/utils/action-settings';
 import { nextRuns, percentage, recentFailures, runLength, summaryOf, waitLength } from '@/utils/clockwork';
 import { describeCron, timeZones } from '@/utils/cron';
 import { activeViewFor } from '@/utils/navigation';
@@ -106,6 +106,18 @@ describe("an action's settings", () => {
         expect(valueError(content, '')).toBeUndefined();
         expect(valueError(content, 'x'.repeat(10_001))).toBe('At most 10,000 characters');
         expect(['0', '', null, '1.5'].map(value => valueError(seconds, value))).toEqual(Array(4).fill('A whole number from 1 to 3600'));
+    });
+
+    it('names them in words', () => {
+        expect(settingsOf('CALL_URL').map(labelOf)).toEqual(['URL', 'Method', 'Expected status', 'Expected text', 'Body']);
+    });
+
+    it('puts two short ones that follow each other in a row, and text in a row of its own', () => {
+        const names = definitions => rowsOf(definitions).map(row => row.map(({ name }) => name));
+
+        expect(names(settingsOf('CALL_URL'))).toEqual([['url'], ['method', 'expectedStatus'], ['expectedText'], ['body']]);
+        expect(names([seconds, type, seconds])).toEqual([['seconds', 'type'], ['seconds']]);
+        expect(names([])).toEqual([]);
     });
 
     it('sends numbers as numbers', () => {

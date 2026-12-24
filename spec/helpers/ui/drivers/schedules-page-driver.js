@@ -93,6 +93,19 @@ export function createSchedulesPageDriver(page) {
             await addDialog.getByRole('button', { name: 'Add' }).click();
         },
 
+        /** Fills the open dialog in to call `url`, and presses Add. */
+        async fillInCallAndAdd({ name, url, cron }) {
+            await addDialog.getByLabel(/^Name/).fill(name);
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), 'CALL_URL');
+            await addDialog.getByLabel(/^URL/).fill(url);
+            await fillCron(addDialog, cron);
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async rejectsCallBecause(reason) {
+            await expectVisible(addDialog.getByText(reason), `rejecting the call because "${reason}"`);
+        },
+
         async opensWithMessage(name, content) {
             await press(name, `Edit ${name}`);
             await expectValue(editDialog.getByLabel(/^Content/), content, `showing the message ${name} queues`);
