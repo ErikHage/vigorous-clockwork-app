@@ -3,6 +3,7 @@
     <template #actions><refresh-button :loading="refreshing" @click="refreshNow"/></template>
     <fr-stack>
       <load-errors :messages="loadErrors"/>
+      <paused-alert/>
       <queue-counts :queue="queue"/>
       <fr-grid :min-item-width="360">
         <fr-card title="Next runs" :heading-level="2">
@@ -10,7 +11,7 @@
             <fr-list-item v-for="task in next" :key="task.taskId" :title="task.name" :subtitle="task.action"
                           :detail="formatDateTime(task.nextRunAt)"/>
           </fr-list>
-          <fr-text v-else muted>{{ isLoading('tasks') ? 'Loading' : 'Nothing is scheduled' }}</fr-text>
+          <fr-text v-else muted>{{ isLoading('tasks') ? 'Loading' : scheduler.paused ? 'None while everything is paused' : 'Nothing is scheduled' }}</fr-text>
           <template #actions><fr-btn label="All schedules" :to="pathTo('schedules')"/></template>
         </fr-card>
         <fr-card title="Recent failures" :heading-level="2">
@@ -32,6 +33,7 @@ import {
   formatDateTime, FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText,
 } from "@feral-auth/vue-components";
 import QueueCounts from "@/components/queue/QueueCounts.vue";
+import PausedAlert from "@/components/schedules/PausedAlert.vue";
 import LoadErrors from "@/components/utils/LoadErrors.vue";
 import RefreshButton from "@/components/utils/RefreshButton.vue";
 import { useClockworkStore } from "@/store/clockwork";
@@ -46,16 +48,17 @@ export default {
   name: 'DashboardDefaultPage',
 
   components: {
-    FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText, LoadErrors, QueueCounts, RefreshButton,
+    FrBtn, FrCard, FrGrid, FrList, FrListItem, FrPage, FrStack, FrText, LoadErrors, PausedAlert, QueueCounts,
+    RefreshButton,
   },
 
-  mixins: [liveRefresh(['queue', 'tasks', 'runs', 'processed'])],
+  mixins: [liveRefresh(['queue', 'tasks', 'scheduler', 'runs', 'processed'])],
 
   computed: {
-    ...mapState(useClockworkStore, ['queue', 'tasks', 'runs', 'processed', 'isLoading']),
+    ...mapState(useClockworkStore, ['queue', 'tasks', 'scheduler', 'runs', 'processed', 'isLoading']),
 
     next() {
-      return nextRuns(this.tasks, LISTED);
+      return this.scheduler.paused ? [] : nextRuns(this.tasks, LISTED);
     },
 
     failures() {

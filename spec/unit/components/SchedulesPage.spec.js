@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils';
 import clockworkApi from '@/api/clockwork-api';
 import SchedulesPage from '@/components/views/dashboard/SchedulesPage.vue';
-import { answerWith, run, task } from '../../helpers/clockwork';
+import { answerWith, oneOff, run, task } from '../../helpers/clockwork';
 import { dialogTitled, findDialog } from '../../helpers/dialogs';
 import { buttonLabelled, fieldLabelled, hintOf, inputLabelled } from '../../helpers/fields';
 import { apiError, serviceRefusal } from '../../helpers/http-errors';
@@ -14,6 +14,11 @@ const press = async (wrapper, label) => {
     await buttonLabelled(wrapper, label).trigger('click');
     await flushPromises();
 };
+// Long enough for a preview to be asked for, and no page refresh
+const settle = async () => {
+    vi.advanceTimersByTime(400);
+    await flushPromises();
+};
 const type = async (dialog, label, value) => {
     await inputLabelled(dialog, label).setValue(value);
     await flushPromises();
@@ -21,6 +26,7 @@ const type = async (dialog, label, value) => {
 
 describe('SchedulesPage', () => {
     beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         vi.spyOn(console, 'error').mockImplementation(() => {});
         answerWith(clockworkApi, { tasks: [task()] });
     });
@@ -28,6 +34,7 @@ describe('SchedulesPage', () => {
     afterEach(() => {
         vi.resetAllMocks();
         vi.restoreAllMocks();
+        vi.useRealTimers();
         document.body.innerHTML = '';
     });
 
@@ -53,7 +60,8 @@ describe('SchedulesPage', () => {
         const wrapper = await mountPage(SchedulesPage);
 
         expect(wrapper.findAllComponents({ name: 'FrTooltip' }).map(tooltip => tooltip.props('text'))).toEqual([
-            'Run now', 'Pause', 'Edit', 'Delete', 'Already running', 'Resume', 'Edit', 'Delete',
+            'Run now', 'Pause', 'Edit', 'Duplicate', 'Delete',
+            'Already running', 'Resume', 'Edit', 'Duplicate', 'Delete',
         ]);
     });
 
@@ -82,6 +90,7 @@ describe('SchedulesPage', () => {
 
         expect(clockworkApi.createTask).toHaveBeenCalledWith({
             name: 'hourly', action: 'TEST_FAIL', cron: '0 * * * *', timeZone: 'America/New_York', enabled: true,
+            timeoutSeconds: 300, retries: 0,
         });
         expect(findDialog('Add Schedule')).toBeUndefined();
         expect(lastMessage()).toEqual({ color: 'success', text: 'Schedule added' });
@@ -99,6 +108,129 @@ describe('SchedulesPage', () => {
 
         expect(dialogTitled('Edit Schedule').text()).toContain('cron never runs');
         expect(inputLabelled(dialog, 'Cron').element.value).toBe('0 0 31 2 *');
+    });
+
+    it('shows the next runs of a cron, in its own time zone, once typing stops', async () => {
+        clockworkApi.previewRuns.mockResolvedValue(['2026-12-25T02:00:00Z', '2026-12-26T02:00:00Z']);
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Add');
+        const dialog = dialogTitled('Add Schedule');
+        await type(dialog, 'Cron', '0 21 * * *');
+        await type(dialog, 'Cron', '0 21 * * 1-5');
+        expect(clockworkApi.previewRuns).not.toHaveBeenCalled();
+        await settle();
+
+        expect(clockworkApi.previewRuns.mock.calls).toEqual([['0 21 * * 1-5', 'America/New_York']]);
+        expect(dialog.find('[aria-label="Next five runs"]').text()).toContain('Thu, Dec 24, 2026, 9:00 PM');
+
+        await type(dialog, 'Cron', '0 22 * * *');
+        expect(dialog.find('[aria-label="Next five runs"]').exists()).toBe(false);
+    });
+
+    it('will not add a cron the service says never runs, but does without a preview it cannot get', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Edit nightly');
+        const dialog = dialogTitled('Edit Schedule');
+
+        clockworkApi.previewRuns.mockRejectedValue(apiError(400, serviceRefusal('cron never runs')));
+        await type(dialog, 'Cron', '0 0 31 2 *');
+        await settle();
+        expect(hintOf(dialog, 'Cron')).toBe('cron never runs');
+        expect(buttonLabelled(dialog, 'Save').attributes('disabled')).toBeDefined();
+
+        clockworkApi.previewRuns.mockRejectedValue(apiError(null));
+        await type(dialog, 'Cron', '0 5 * * *');
+        await settle();
+        expect(buttonLabelled(dialog, 'Save').attributes('disabled')).toBeUndefined();
+    });
+
+    it('adds one that runs once, at a time in this time zone', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Add');
+        const dialog = dialogTitled('Add Schedule');
+        await type(dialog, 'Name', 'tidy up');
+        wrapper.findComponent({ name: 'FrSelect' }).vm.$emit('update:modelValue', 'TEST_FAIL');
+        await press(dialog, 'Once');
+        const pick = async (day, time) => {
+            wrapper.findComponent({ name: 'FrDateField' }).vm.$emit('update:modelValue', day);
+            wrapper.findComponent({ name: 'FrTimeField' }).vm.$emit('update:modelValue', time);
+            await flushPromises();
+        };
+        expect(buttonLabelled(dialog, 'Add').attributes('disabled')).toBeDefined();
+
+        await pick('2020-01-01', '09:30');
+        expect(dialog.text()).toContain('That time has passed');
+        expect(buttonLabelled(dialog, 'Add').attributes('disabled')).toBeDefined();
+
+        await pick('2126-01-01', '09:30');
+        await type(dialog, 'Time limit', '60');
+        await type(dialog, 'Retries', '11');
+        expect(hintOf(dialog, 'Retries')).toBe('A whole number from 0 to 10');
+        await type(dialog, 'Retries', '2');
+        await press(dialog, 'Add');
+
+        expect(clockworkApi.createTask).toHaveBeenCalledWith({
+            name: 'tidy up', action: 'TEST_FAIL', runAt: '2126-01-01T14:30:00.000Z', enabled: true, timeoutSeconds: 60, retries: 2,
+        });
+    });
+
+    it('keeps the seconds of a one-off whose time an edit leaves alone', async () => {
+        answerWith(clockworkApi, { tasks: [oneOff()] });
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Edit once');
+        await type(dialogTitled('Edit Schedule'), 'Name', 'renamed');
+        await press(dialogTitled('Edit Schedule'), 'Save');
+
+        expect(clockworkApi.updateTask).toHaveBeenCalledWith('t-9', expect.objectContaining({
+            name: 'renamed', runAt: '2126-12-24T14:30:15Z',
+        }));
+    });
+
+    it('shows a one-off that has run as done, which can be edited but not resumed', async () => {
+        const past = { runAt: '2026-01-02T15:00:00Z', enabled: false, nextRunAt: null };
+        answerWith(clockworkApi, { tasks: [oneOff({ ...past, lastRun: run() }), oneOff({ ...past, taskId: 't-8', name: 'never' })] });
+        const wrapper = await mountPage(SchedulesPage);
+        const rows = rowsOf(wrapper, 'Schedules');
+
+        expect(rows.map(row => row[5])).toEqual(['Done', 'Paused']);
+        expect(rows[0][2]).toBe('OnceJan 2, 2026, 10:00 AM');
+        expect(buttonLabelled(wrapper, 'Resume once').attributes('disabled')).toBeDefined();
+        expect(buttonLabelled(wrapper, 'Edit once').attributes('disabled')).toBeUndefined();
+    });
+
+    it('adds a copy, starting from all of its settings but a time that has gone', async () => {
+        answerWith(clockworkApi, {
+            tasks: [task({ timeoutSeconds: 9, retries: 3, enabled: false }), oneOff({ runAt: '2026-01-02T15:00:00Z', enabled: false })],
+        });
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Duplicate nightly');
+        await press(dialogTitled('Add Schedule'), 'Add');
+
+        expect(clockworkApi.createTask).toHaveBeenCalledWith({
+            name: 'nightly copy', action: 'LOG_HEARTBEAT', cron: '0 2 * * *', timeZone: 'America/New_York',
+            timeoutSeconds: 9, retries: 3, enabled: false,
+        });
+
+        await press(wrapper, 'Duplicate once');
+        expect(inputLabelled(dialogTitled('Add Schedule'), 'Time').element.value).toBe('');
+        await press(dialogTitled('Add Schedule'), 'Cancel');
+
+        await press(wrapper, 'Add');
+        expect(inputLabelled(dialogTitled('Add Schedule'), 'Name').element.value).toBe('');
+    });
+
+    it('pauses everything, and resumes it', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        clockworkApi.getScheduler.mockResolvedValue({ paused: true });
+        await press(wrapper, 'Pause all');
+
+        expect(clockworkApi.setPaused).toHaveBeenLastCalledWith(true);
+        expect(wrapper.find('.fr-alert').text()).toContain('Everything is paused');
+        expect(rowsOf(wrapper, 'Schedules')[0].slice(3, 6)).toEqual(['—', 'Never run', 'Active']);
+
+        await press(wrapper, 'Resume all');
+        expect(clockworkApi.setPaused).toHaveBeenLastCalledWith(false);
+        expect(lastMessage().text).toBe('Resumed everything');
     });
 
     it('asks before it deletes', async () => {

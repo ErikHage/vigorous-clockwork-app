@@ -23,7 +23,10 @@
         <template #cell.startedAt="{ item }">{{ formatDateTime(item.startedAt, { seconds: true }) }}</template>
         <template #cell.length="{ item }">{{ runLength(item) }}</template>
         <template #cell.result="{ item }"><result-chip :result="item.result"/></template>
-        <template #cell.error="{ item }"><fr-text variant="body2" break-words>{{ item.error }}</fr-text></template>
+        <template #cell.details="{ item }">
+          <fr-text v-if="item.error" variant="body2" break-words>{{ item.error }}</fr-text>
+          <fr-text v-if="item.output" variant="body2" :muted="Boolean(item.error)" break-words>{{ item.output }}</fr-text>
+        </template>
       </fr-data-table>
     </fr-card>
   </fr-page>
@@ -60,7 +63,8 @@ export default {
         { key: 'startedAt', label: 'At' },
         { key: 'length', label: 'Took', sortable: false, align: 'end' },
         { key: 'result', label: 'Result' },
-        { key: 'error', label: 'Error', sortable: false },
+        { key: 'attempts', label: 'Attempts', align: 'end' },
+        { key: 'details', label: 'Details', sortable: false },
       ],
       results: [
         { label: 'All', value: 'ALL' },

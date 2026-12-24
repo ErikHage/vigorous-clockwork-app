@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia';
 
 import clockworkApi from "@/api/clockwork-api";
+import { settingsOf } from "@/utils/schedules";
 
 // Each part of the service's state the pages show: how to load it, and what to say when it can't be
 const parts = {
     tasks: { fetch: () => clockworkApi.listTasks(), failure: "Couldn't load the schedules." },
     runs: { fetch: () => clockworkApi.listRuns(), failure: "Couldn't load the runs." },
+    scheduler: { fetch: () => clockworkApi.getScheduler(), failure: "Couldn't load whether everything is paused." },
     actions: { fetch: () => clockworkApi.listActions(), failure: "Couldn't load the actions." },
     queue: { fetch: () => clockworkApi.getQueue(), failure: "Couldn't load the queue." },
     processed: { fetch: () => clockworkApi.listProcessed(), failure: "Couldn't load the processed messages." },
@@ -55,12 +57,19 @@ export const useClockworkStore = defineStore('clockwork', {
         },
 
         async setEnabled(task, enabled) {
-            const { name, action, cron, timeZone } = task;
-            await clockworkApi.updateTask(task.taskId, { name, action, cron, timeZone, enabled });
+            await clockworkApi.updateTask(task.taskId, { ...settingsOf(task), enabled });
         },
 
         async deleteTask(taskId) {
             await clockworkApi.deleteTask(taskId);
+        },
+
+        async setPaused(paused) {
+            await clockworkApi.setPaused(paused);
+        },
+
+        previewRuns(cron, timeZone) {
+            return clockworkApi.previewRuns(cron, timeZone);
         },
 
         async runTask(taskId) {
@@ -77,6 +86,7 @@ export const useClockworkStore = defineStore('clockwork', {
     state: () => ({
         tasks: [],
         runs: [],
+        scheduler: { paused: false },
         actions: [],
         queue: { capacity: null, highPriority: null, lowPriority: null, waiting: [] },
         processed: [],

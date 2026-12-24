@@ -7,6 +7,20 @@ test('says why a run failed', async ({ runsPage, clockwork }) => {
     await runsPage.checkRunListed('schedule: broken', 'result: failed', 'error: IllegalStateException: TEST_FAIL always fails');
 });
 
+test('says what a run did', async ({ runsPage, clockwork }) => {
+    await clockwork.hasRunSchedule('schedule: job', 'action: LOG_HEARTBEAT');
+    await runsPage.open();
+
+    await runsPage.checkRunListed('schedule: job', 'result: succeeded', 'output: Logged a heartbeat');
+});
+
+test('says when a run was cut off, and how far it got', async ({ runsPage, clockwork }) => {
+    await clockwork.hasRunSchedule('schedule: slow', 'action: TEST_SLOW', 'timeout-seconds: 1');
+    await runsPage.open();
+
+    await runsPage.checkRunListed('schedule: slow', 'result: failed', 'error: Timed out after 1 s', 'output: Started waiting');
+});
+
 test('filters the runs by result', async ({ runsPage, clockwork }) => {
     await clockwork.hasRunSchedule('schedule: good', 'action: LOG_HEARTBEAT');
     await clockwork.hasRunSchedule('schedule: broken', 'action: TEST_FAIL');

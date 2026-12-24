@@ -23,10 +23,10 @@ export async function expectVisible(locator, what, timeout = 5_000) {
 
 /**
  * `text` is a string or RegExp, or an array with one per element `locator`
- * matches.
+ * matches. Retries for `timeout` ms.
  */
-export async function expectText(locator, text, what) {
-    await expect(locator, failureMessage(what, `${locator} to read ${shown(text)}`)).toHaveText(text);
+export async function expectText(locator, text, what, timeout = 5_000) {
+    await expect(locator, failureMessage(what, `${locator} to read ${shown(text)}`)).toHaveText(text, { timeout });
 }
 
 /** Retries `check`, a function returning a boolean, until it returns true, for `timeout` ms. */
@@ -45,6 +45,10 @@ export function expectThat(condition, expectation, actual, what) {
 /** `url` is a string to match exactly, or a RegExp. */
 export async function expectUrl(page, url, what) {
     await expect(page, failureMessage(what, `the browser to be at ${url}`)).toHaveURL(url);
+}
+
+export async function expectCount(locator, count, what) {
+    await expect(locator, failureMessage(what, `${count} of ${locator}`)).toHaveCount(count);
 }
 
 export async function expectHidden(locator, what) {

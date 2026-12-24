@@ -1,4 +1,4 @@
-import { deleteTask, listTasks } from './service-client';
+import { deleteTask, listTasks, setPaused } from './service-client';
 import { status } from './status-codes';
 
 /** Begins the name of every schedule the suite makes, so they can be found and are never a person's. */
@@ -18,6 +18,14 @@ export async function deleteTasksNamed(names) {
         if (![status.noContent, status.notFound].includes(reply.status)) {
             console.warn(`couldn't delete the schedule ${task.name}: ${reply.error ?? reply.status}`);
         }
+    }
+}
+
+/** After a test that paused everything, however it ended. Never throws. */
+export async function resumeEverything() {
+    const reply = await setPaused(false);
+    if (reply.status !== status.ok) {
+        console.warn(`couldn't resume everything: ${reply.error ?? reply.status}`);
     }
 }
 

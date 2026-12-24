@@ -1,4 +1,4 @@
-import { expectDisabled, expectHidden, expectText, expectVisible } from './assertions';
+import { expectCount, expectDisabled, expectHidden, expectText, expectVisible } from './assertions';
 import { createRoutedPageDriver } from './routed-page-driver';
 import { chooseOption } from './select';
 import { rowWith } from './table';
@@ -13,6 +13,16 @@ export function createSchedulesPageDriver(page) {
 
     const says = async text => expectVisible(
         page.locator('.fr-snackbar-queue__toast').getByRole('status').filter({ hasText: text }), `saying "${text}"`);
+
+    const nextRunOf = name => row(name).getByRole('cell').nth(3);
+    const stateOf = name => row(name).getByRole('cell').nth(5);
+    const headerButton = label => page.getByRole('main').getByRole('button', { name: label, exact: true });
+    const everythingIsPaused = page.getByRole('main').getByText('Everything is paused');
+
+    const nextMonth = day => {
+        const today = new Date();
+        return new Date(today.getFullYear(), today.getMonth() + 1, day);
+    };
 
     return {
         ...createRoutedPageDriver(page, { title: 'Schedules', path: 'dashboard/schedules' }),
@@ -47,8 +57,68 @@ export function createSchedulesPageDriver(page) {
             await expectHidden(addDialog, 'closing the Add Schedule dialog');
         },
 
-        async addWasRefusedBecause(reason) {
-            await expectVisible(addDialog.getByText(reason), `refusing the schedule because "${reason}"`);
+        async rejectsCronBecause(reason) {
+            await expectVisible(addDialog.getByText(reason), `rejecting the cron because "${reason}"`);
+        },
+
+        async fillInOneOffAndAdd({ name, action, day, time }) {
+            const date = nextMonth(day);
+            const id = [date.getFullYear(), date.getMonth() + 1, day].map(part => String(part).padStart(2, '0')).join('-');
+
+            await addDialog.getByLabel(/^Name/).fill(name);
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), action);
+            await addDialog.getByRole('button', { name: 'Once', exact: true }).click();
+            await addDialog.getByLabel(/^Date/).click();
+            const calendar = page.locator('#schedule-day-menu');
+            await calendar.getByRole('button', { name: 'Next month' }).click();
+            await calendar.locator(`#schedule-day-day-${id}`).click();
+            await addDialog.getByRole('textbox', { name: /^Time/ }).fill(time);
+            await addDialog.getByRole('textbox', { name: /^Time/ }).press('Enter');
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async listsOneOff(name, day, time) {
+            const month = nextMonth(day).toLocaleString('en-US', { month: 'short' });
+            const at = `${month} ${day}, ${nextMonth(day).getFullYear()}, ${time}`;
+
+            await expectVisible(row(name).getByText('Once', { exact: true }), `listing ${name} as running once`);
+            await expectText(nextRunOf(name), at, `showing when ${name} runs`);
+        },
+
+        async previewsFiveRunsAt(time) {
+            const runs = addDialog.getByRole('list', { name: 'Next five runs' }).getByRole('listitem');
+
+            await expectCount(runs, 5, 'previewing the next runs');
+            await expectCount(runs.filter({ hasText: time }), 5, `previewing the next runs, each at ${time}`);
+        },
+
+        /** Opens the Add dialog on a copy, and adds it under `copyName`. */
+        async duplicate(name, copyName) {
+            await press(name, `Duplicate ${name}`);
+            await expectVisible(addDialog, `opening a copy of ${name}`);
+            await addDialog.getByLabel(/^Name/).fill(copyName);
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async pauseAll() {
+            await headerButton('Pause all').click();
+            await expectVisible(everythingIsPaused, 'pausing everything');
+        },
+
+        async resumeAll() {
+            await headerButton('Resume all').click();
+            await expectHidden(everythingIsPaused, 'resuming everything');
+        },
+
+        async holdsBack(name) {
+            await expectText(stateOf(name), 'Active', `showing ${name} as active still`);
+            await expectText(nextRunOf(name), '—', `planning no run of ${name}`);
+        },
+
+        /** Up to a few seconds until it's due, and five more for the page to refresh. */
+        async comesToBeDone(name) {
+            await expectText(stateOf(name), 'Done', `coming to show ${name} as done`, 15_000);
+            await expectText(nextRunOf(name), '—', `planning no more runs of ${name}`);
         },
 
         async rename(name, newName, cron) {
@@ -107,8 +177,8 @@ export function createSchedulesPageDriver(page) {
         async stateIs(name, state) {
             const what = `showing ${name} as ${state}`;
 
-            await expectText(row(name).getByRole('cell').nth(5), state, what);
-            await expectText(row(name).getByRole('cell').nth(3), state === 'Paused' ? '—' : /\d{4}/, `${what}, by its next run`);
+            await expectText(stateOf(name), state, what);
+            await expectText(nextRunOf(name), state === 'Paused' ? '—' : /\d{4}/, `${what}, by its next run`);
         },
 
         async lastRunIs(name, result) {

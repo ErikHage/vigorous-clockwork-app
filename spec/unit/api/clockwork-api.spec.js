@@ -15,6 +15,7 @@ describe('clockwork-api', () => {
         ['listTasks', '/scheduled-tasks', { tasks: ['a'] }, ['a']],
         ['listRuns', '/task-runs', { runs: ['b'] }, ['b']],
         ['listActions', '/actions', { actions: ['c'] }, ['c']],
+        ['getScheduler', '/scheduler', { paused: true }, { paused: true }],
         ['getQueue', '/queue', { capacity: 5 }, { capacity: 5 }],
         ['listProcessed', '/queue/processed', { messages: ['d'] }, ['d']],
     ])('%s reads %s', async (call, path, data, expected) => {
@@ -38,6 +39,16 @@ describe('clockwork-api', () => {
         ]);
         expect(axios.put).toHaveBeenCalledWith(`${base}/scheduled-tasks/a%2Fb`, { name: 'm' });
         expect(axios.delete).toHaveBeenCalledWith(`${base}/scheduled-tasks/a%2Fb`);
+    });
+
+    it('previews a cron, and pauses everything', async () => {
+        axios.get.mockResolvedValue({ data: { nextRuns: ['x'] } });
+
+        expect(await clockworkApi.previewRuns('0 9 * * *', 'UTC')).toEqual(['x']);
+        expect(axios.get).toHaveBeenCalledWith(`${base}/next-runs`, { params: { cron: '0 9 * * *', timeZone: 'UTC' } });
+
+        await clockworkApi.setPaused(true);
+        expect(axios.put).toHaveBeenCalledWith(`${base}/scheduler`, { paused: true });
     });
 
     it("rejects with the service's status and reason", async () => {

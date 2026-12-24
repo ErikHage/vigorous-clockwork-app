@@ -3,9 +3,11 @@
 Shows and controls [vigorous-clockwork-service](https://github.com/ErikHage/vigorous-clockwork-service):
 
 - **Dashboard**: how many messages are waiting, the next runs, and the recent failures.
-- **Schedules**: add, edit, pause, run now and delete. The service keeps them in memory, so a restart
+- **Schedules**: repeating ones and one-offs. Add, edit, duplicate, pause, run now and delete, or pause
+  everything at once. The form shows a cron's next five runs, and takes a time limit and retries. The service keeps them in memory, so a restart
   loses them.
-- **Runs**: the last 200 finished runs, by schedule and by result, with why each failure happened.
+- **Runs**: the last 200 finished runs, by schedule and by result, with what each did, how many
+  attempts it took, and why it failed.
 - **Queue**: what is waiting, and the last 200 messages processed, with their content.
 
 Each page refreshes every five seconds while its tab is visible.

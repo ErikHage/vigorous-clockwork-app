@@ -25,11 +25,14 @@ afterEach(() => {
 
 describe('RunsPage', () => {
     it('lists the runs, and filters them by schedule and by result', async () => {
-        answerWith(clockworkApi, { runs: [failedRun(), run()] });
+        answerWith(clockworkApi, {
+            runs: [failedRun({ attempts: 3, output: 'got half way' }), run({ output: 'did it' })],
+        });
         const wrapper = await mountPage(RunsPage);
         expect(rowsOf(wrapper, 'Runs')).toEqual([
-            ['broken', 'TEST_FAIL', 'By hand', 'Dec 23, 2026, 3:00:00 AM', '1.5\u00a0s', 'Failed', 'IllegalStateException: broken'],
-            ['nightly', 'LOG_HEARTBEAT', 'On schedule', 'Dec 23, 2026, 2:00:00 AM', '12\u00a0ms', 'Succeeded', ''],
+            ['broken', 'TEST_FAIL', 'By hand', 'Dec 23, 2026, 3:00:00 AM', '1.5\u00a0s', 'Failed', '3',
+                'IllegalStateException: brokengot half way'],
+            ['nightly', 'LOG_HEARTBEAT', 'On schedule', 'Dec 23, 2026, 2:00:00 AM', '12\u00a0ms', 'Succeeded', '1', 'did it'],
         ]);
 
         await buttonLabelled(wrapper, 'Succeeded').trigger('click');
@@ -103,6 +106,15 @@ describe('DashboardDefaultPage', () => {
         expect(wrapper.find('[aria-label="Next runs"]').text()).toContain('nightly');
         expect(wrapper.find('[aria-label="Recent failures"]').text()).toContain('Run of broken');
         expect(wrapper.find('[aria-label="Recent failures"]').text()).not.toContain('nightly');
+    });
+
+    it('says so while everything is paused, and lists nothing to come', async () => {
+        answerWith(clockworkApi, { tasks: [task()], paused: true });
+        const wrapper = await mountPage(DashboardDefaultPage);
+
+        expect(wrapper.find('.fr-alert').text()).toContain('Everything is paused');
+        expect(wrapper.text()).toContain('None while everything is paused');
+        expect(wrapper.text()).not.toContain('nightly');
     });
 
     it('says when there is nothing to show', async () => {

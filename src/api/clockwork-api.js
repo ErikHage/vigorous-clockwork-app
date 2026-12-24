@@ -8,12 +8,12 @@ import { withApiErrorHandling } from "./error-handler";
 
 const url = path => `${clockworkServiceUrl}${path}`;
 const taskUrl = taskId => url(`/scheduled-tasks/${encodeURIComponent(taskId)}`);
-const get = async path => (await axios.get(url(path))).data;
+const get = async (path, ...config) => (await axios.get(url(path), ...config)).data;
 
 /** The schedules, oldest first. */
 const listTasks = async () => (await get('/scheduled-tasks')).tasks;
 
-/** `settings` is name, action, cron, timeZone and enabled. */
+/** `settings` is as `settingsOf` in utils/schedules.js, with either cron and timeZone or runAt. */
 const createTask = async settings => (await axios.post(url('/scheduled-tasks'), settings)).data;
 
 const updateTask = async (taskId, settings) => (await axios.put(taskUrl(taskId), settings)).data;
@@ -25,6 +25,14 @@ const runTask = async taskId => { await axios.post(`${taskUrl(taskId)}/run`); };
 
 /** The last 200 finished runs, newest first, of every schedule, deleted ones included. */
 const listRuns = async () => (await get('/task-runs')).runs;
+
+/** The next five times a cron would run. Rejects with a 400, and why, if it never would. */
+const previewRuns = async (cron, timeZone) => (await get('/next-runs', { params: { cron, timeZone } })).nextRuns;
+
+/** `{ paused }`: whether every schedule is paused, whatever its own setting. */
+const getScheduler = () => get('/scheduler');
+
+const setPaused = async paused => { await axios.put(url('/scheduler'), { paused }); };
 
 /** The names of what a schedule can run. */
 const listActions = async () => (await get('/actions')).actions;
@@ -42,6 +50,9 @@ export default {
     deleteTask: withApiErrorHandling(deleteTask),
     runTask: withApiErrorHandling(runTask),
     listRuns: withApiErrorHandling(listRuns),
+    previewRuns: withApiErrorHandling(previewRuns),
+    getScheduler: withApiErrorHandling(getScheduler),
+    setPaused: withApiErrorHandling(setPaused),
     listActions: withApiErrorHandling(listActions),
     getQueue: withApiErrorHandling(getQueue),
     listProcessed: withApiErrorHandling(listProcessed),

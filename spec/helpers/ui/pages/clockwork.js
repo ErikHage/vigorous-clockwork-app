@@ -1,12 +1,17 @@
-import { parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
+import { optional, parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 
 import { action, alias, cron, YEARLY } from '../params';
 
 /** Not a page: arranges what a test isn't about, straight through the service. */
 export function createClockwork(world, driver) {
     const scheduleIn = args => {
-        const params = parseDslArgs(args, { schedule: alias(), action: action(), cron: cron() });
-        return { name: world.nameSchedule(params.schedule), action: params.action, cron: params.cron ?? YEARLY };
+        const params = parseDslArgs(args, {
+            schedule: alias(), action: action(), cron: cron(), 'timeout-seconds': optional().asInteger(),
+        });
+        return {
+            name: world.nameSchedule(params.schedule), action: params.action, cron: params.cron ?? YEARLY,
+            timeoutSeconds: params['timeout-seconds'],
+        };
     };
     const messageIn = args => {
         const params = parseDslArgs(args, { message: alias(), content: required() });
@@ -14,7 +19,7 @@ export function createClockwork(world, driver) {
     };
 
     return {
-        /** `schedule`, `action`, `cron` (left out, once a year). */
+        /** `schedule`, `action`, `cron` (left out, once a year), and optionally `timeout-seconds`. */
         async hasSchedule(...args) {
             await driver.hasSchedule(scheduleIn(args));
         },
@@ -22,6 +27,12 @@ export function createClockwork(world, driver) {
         /** A schedule that has been run by hand, and finished. As `hasSchedule`. */
         async hasRunSchedule(...args) {
             await driver.hasRun(scheduleIn(args));
+        },
+
+        /** One that runs once, a few seconds from now. `schedule`, `action`. */
+        async hasOneOffDueSoon(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), action: action() });
+            await driver.hasOneOffDueSoon({ name: world.nameSchedule(params.schedule), action: params.action });
         },
 
         /** `message`, `content`: the suite adds a unique ending to it. */

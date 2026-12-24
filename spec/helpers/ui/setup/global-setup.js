@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 import { appUrl, browserChannel, serviceUrl, startHint } from './config';
 import { describeBlocked, guardNetwork, wiringHint } from '../support/network-guard';
 import { checkForResidue } from '../support/residue';
-import { listActions, probeApp } from '../support/service-client';
+import { getScheduler, listActions, probeApp } from '../support/service-client';
 import { status } from '../support/status-codes';
 
 /**
@@ -18,6 +18,11 @@ export default async function globalSetup() {
     if (service.error || service.status !== status.ok || !Array.isArray(service.body.actions)) {
         throw new Error(`vigorous-clockwork-service is not answering at ${serviceUrl}/actions `
             + `(${service.error ?? `status ${service.status}`}). ${startHint}`);
+    }
+
+    // Every test of what runs next would fail, and none would say why
+    if ((await getScheduler()).body?.paused) {
+        throw new Error('Everything is paused on the service. Press Resume all on the Schedules page, then run the suite again.');
     }
 
     const app = await probeApp(appUrl);

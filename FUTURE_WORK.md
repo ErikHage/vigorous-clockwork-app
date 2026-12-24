@@ -12,6 +12,7 @@
     `src/api/clockwork-api.js`. venerable-chronicle-app has all of it to copy.
   - The service: feral's tokens for users, and client credentials for calls from other services.
     Until then every one of its endpoints is open.
+- **Record who changed each schedule,** and who ran one by hand. It needs the authentication above.
 - **Add a mascot.**
 
 ## Before it goes live

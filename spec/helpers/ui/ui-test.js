@@ -29,7 +29,10 @@ export const test = base.extend({
     },
 
     // One world per test, shared by every page object in it, and cleaned up when the test ends
-    world: async ({ page }, use) => {
+    world: async ({ page }, use, testInfo) => {
+        // It would change what every test beside it sees
+        testInfo.skip(testInfo.tags.includes('@alone') && testInfo.config.workers > 1, 'runs only with one worker');
+
         const world = createWorld(page);
         await use(world);
         await world.cleanup();

@@ -2,9 +2,13 @@
   <fr-page title="Schedules" subtitle="Kept in memory: a restart of the service loses them all">
     <template #actions>
       <refresh-button :loading="refreshing" @click="refreshNow"/>
+      <fr-btn variant="text" :icon="scheduler.paused ? 'mdi-play-pause' : 'mdi-pause'" @click="toggleAll">
+        {{ scheduler.paused ? 'Resume all' : 'Pause all' }}
+      </fr-btn>
       <fr-btn icon="mdi-plus" @click="openAdd">Add</fr-btn>
     </template>
     <load-errors :messages="loadErrors"/>
+    <paused-alert class="my-2"/>
 
     <fr-card padding="none">
       <fr-data-table
@@ -17,10 +21,16 @@
           empty-text="No schedules"
       >
         <template #cell.cron="{ item }">
-          <fr-text variant="body2">{{ describe(item.cron) }}</fr-text>
-          <fr-text variant="caption" muted>{{ item.cron }} ({{ item.timeZone }})</fr-text>
+          <template v-if="item.runAt">
+            <fr-text variant="body2">Once</fr-text>
+            <fr-text variant="caption" muted>{{ formatDateTime(item.runAt) }}</fr-text>
+          </template>
+          <template v-else>
+            <fr-text variant="body2">{{ describe(item.cron) }}</fr-text>
+            <fr-text variant="caption" muted>{{ item.cron }} ({{ item.timeZone }})</fr-text>
+          </template>
         </template>
-        <template #cell.nextRunAt="{ item }">{{ formatDateTime(item.nextRunAt) }}</template>
+        <template #cell.nextRunAt="{ item }">{{ formatDateTime(scheduler.paused ? null : item.nextRunAt) }}</template>
         <template #cell.lastRun="{ item }">
           <result-chip v-if="item.lastRun" :result="item.lastRun.result"/>
           <template v-else>Never run</template>
@@ -32,12 +42,16 @@
               <fr-icon-btn icon="mdi-play" :label="`Run ${item.name} now`" size="small"
                            :disabled="item.running" @click="run(item)"/>
             </fr-tooltip>
-            <fr-tooltip :text="item.enabled ? 'Pause' : 'Resume'">
+            <fr-tooltip :text="toggleHint(item)">
               <fr-icon-btn :icon="item.enabled ? 'mdi-pause' : 'mdi-play-pause'" size="small"
+                           :disabled="!item.enabled && isPastOneOff(item)"
                            :label="`${item.enabled ? 'Pause' : 'Resume'} ${item.name}`" @click="toggle(item)"/>
             </fr-tooltip>
             <fr-tooltip text="Edit">
               <fr-icon-btn icon="mdi-pencil" :label="`Edit ${item.name}`" size="small" @click="openEdit(item)"/>
+            </fr-tooltip>
+            <fr-tooltip text="Duplicate">
+              <fr-icon-btn icon="mdi-content-copy" :label="`Duplicate ${item.name}`" size="small" @click="openCopy(item)"/>
             </fr-tooltip>
             <fr-tooltip text="Delete">
               <fr-icon-btn icon="mdi-delete" :label="`Delete ${item.name}`" size="small" @click="openDelete(item)"/>
@@ -47,7 +61,8 @@
       </fr-data-table>
     </fr-card>
 
-    <schedule-dialog :show="editing" :task="selected" :actions="actions" :on-submit="save" :on-cancel="closeDialogs"/>
+    <schedule-dialog :show="editing" :task="selected" :copy-of="copied" :actions="actions" :preview="previewRuns"
+                     :on-submit="save" :on-cancel="closeDialogs"/>
     <delete-schedule-dialog :show="deleting" :task="selected" :on-submit="remove" :on-cancel="closeDialogs"/>
   </fr-page>
 </template>
@@ -58,6 +73,7 @@ import {
   formatDateTime, FrBtn, FrCard, FrChip, FrDataTable, FrIconBtn, FrInline, FrPage, FrText, FrTooltip,
 } from "@feral-auth/vue-components";
 import DeleteScheduleDialog from "@/components/schedules/DeleteScheduleDialog.vue";
+import PausedAlert from "@/components/schedules/PausedAlert.vue";
 import ScheduleDialog from "@/components/schedules/ScheduleDialog.vue";
 import LoadErrors from "@/components/utils/LoadErrors.vue";
 import RefreshButton from "@/components/utils/RefreshButton.vue";
@@ -67,6 +83,7 @@ import { notify } from "@/store/notifications";
 import { describeCron } from "@/utils/cron";
 import { liveRefresh } from "@/utils/live-refresh";
 import { saveFailureMessage } from "@/utils/save-failures";
+import { isPastOneOff, stateOf } from "@/utils/schedules";
 
 /** The schedules: added, edited and deleted in dialogs, and run, paused and resumed from their rows. */
 export default {
@@ -74,10 +91,10 @@ export default {
 
   components: {
     DeleteScheduleDialog, FrBtn, FrCard, FrChip, FrDataTable, FrIconBtn, FrInline, FrPage, FrText, FrTooltip,
-    LoadErrors, RefreshButton, ResultChip, ScheduleDialog,
+    LoadErrors, PausedAlert, RefreshButton, ResultChip, ScheduleDialog,
   },
 
-  mixins: [liveRefresh(['tasks', 'actions'])],
+  mixins: [liveRefresh(['tasks', 'actions', 'scheduler'])],
 
   data() {
     return {
@@ -90,32 +107,41 @@ export default {
         { key: 'state', label: 'State', sortable: false },
         { key: 'actions', label: 'Actions', sortable: false, align: 'end' },
       ],
+      // The schedule a dialog is for, or the one being copied
       selected: null,
+      copied: null,
       editing: false,
       deleting: false,
     };
   },
 
-  computed: mapState(useClockworkStore, ['tasks', 'actions', 'isLoading']),
+  computed: mapState(useClockworkStore, ['tasks', 'actions', 'scheduler', 'isLoading']),
 
   methods: {
-    ...mapActions(useClockworkStore, ['createTask', 'updateTask', 'setEnabled', 'deleteTask', 'runTask']),
+    ...mapActions(useClockworkStore, ['createTask', 'updateTask', 'setEnabled', 'deleteTask', 'runTask', 'setPaused', 'previewRuns']),
 
     formatDateTime,
+    isPastOneOff,
+    stateOf,
 
     describe(cron) {
       return describeCron(cron).description ?? cron;
     },
 
-    stateOf({ running, enabled }) {
-      if (running) {
-        return { label: 'Running', color: 'info' };
+    toggleHint(task) {
+      if (task.enabled) {
+        return 'Pause';
       }
-      return enabled ? { label: 'Active', color: 'success' } : { label: 'Paused', color: 'neutral' };
+      return isPastOneOff(task) ? 'Its time has passed: edit it to choose another' : 'Resume';
     },
 
     openAdd() {
+      this.openCopy(null);
+    },
+
+    openCopy(task) {
       this.selected = null;
+      this.copied = task;
       this.editing = true;
     },
 
@@ -164,7 +190,13 @@ export default {
           `Couldn't ${attempt} ${task.name}`);
     },
 
-    // A change made from a row, with no dialog to say why it failed
+    async toggleAll() {
+      const paused = !this.scheduler.paused;
+      await this.change(() => this.setPaused(paused), paused ? 'Paused everything' : 'Resumed everything',
+          `Couldn't ${paused ? 'pause' : 'resume'} everything`);
+    },
+
+    // A change made from a row or the page's header, with no dialog to say why it failed
     async change(make, success, failure) {
       try {
         await make();

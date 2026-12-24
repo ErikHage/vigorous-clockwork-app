@@ -5,6 +5,7 @@ import { rowWith } from './table';
 
 export function createRunsPageDriver(page) {
     const row = name => rowWith(page, 'Runs', name).first();
+    const details = name => row(name).getByRole('cell').nth(7);
 
     return {
         ...createRoutedPageDriver(page, { title: 'Runs', path: 'dashboard/runs' }),
@@ -16,7 +17,11 @@ export function createRunsPageDriver(page) {
         },
 
         async givesTheReason(name, error) {
-            await expectText(row(name).getByRole('cell').nth(6), error, `showing why the run of ${name} failed`);
+            await expectVisible(details(name).getByText(error, { exact: true }), `showing why the run of ${name} failed`);
+        },
+
+        async saysWhatItDid(name, output) {
+            await expectVisible(details(name).getByText(output, { exact: true }), `showing what the run of ${name} did`);
         },
 
         async filterBySchedule(name) {

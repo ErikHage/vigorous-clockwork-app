@@ -14,10 +14,51 @@ test('says what a cron means as it is typed', async ({ schedulesPage }) => {
     await schedulesPage.checkCronDescribed('cron: 0 9 13 * 5', 'description: At 09:00 AM, on day 13 of the month, or on Friday');
 });
 
-test('says why the service refused a schedule', async ({ schedulesPage }) => {
+test('says why the service would refuse a cron', async ({ schedulesPage }) => {
     await schedulesPage.open();
 
-    await schedulesPage.checkAddIsRejected('cron: 0 0 31 2 *', 'reason: cron never runs: no date');
+    await schedulesPage.checkCronIsRejected('cron: 0 0 31 2 *', 'reason: cron never runs: no date');
+});
+
+test('previews the next runs of a cron as it is typed', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+
+    await schedulesPage.checkNextRunsPreviewed('cron: 30 21 * * 1-5', 'time: 9:30 PM');
+});
+
+test('adds a schedule that runs once', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+    await schedulesPage.addOneOff('schedule: once', 'action: LOG_HEARTBEAT', 'day-next-month: 15', 'time: 9:30 AM');
+
+    await schedulesPage.checkOneOffListed('schedule: once', 'day-next-month: 15', 'time: 9:30 AM');
+});
+
+test('shows a one-off as done once it has run', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasOneOffDueSoon('schedule: once', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+
+    await schedulesPage.checkBecomesDone('schedule: once');
+    await schedulesPage.checkLastRun('schedule: once', 'result: succeeded');
+});
+
+test('duplicates a schedule', async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: first', 'action: TEST_FAIL', 'cron: 15 4 * * *');
+    await schedulesPage.open();
+    await schedulesPage.duplicateSchedule('schedule: first', 'copy: second');
+
+    await schedulesPage.checkScheduleListed('schedule: second', 'cron: 15 4 * * *');
+    await schedulesPage.checkScheduleListed('schedule: first', 'cron: 15 4 * * *');
+});
+
+test('pauses everything and resumes it', { tag: '@alone' }, async ({ schedulesPage, clockwork }) => {
+    await clockwork.hasSchedule('schedule: job', 'action: LOG_HEARTBEAT');
+    await schedulesPage.open();
+
+    await schedulesPage.pauseEverything();
+    await schedulesPage.checkHeldBack('schedule: job');
+
+    await schedulesPage.resumeEverything();
+    await schedulesPage.checkState('schedule: job', 'state: active');
 });
 
 test('edits a schedule', async ({ schedulesPage, clockwork }) => {

@@ -17,12 +17,18 @@ export function createClockworkDriver() {
     const isProcessed = async ({ messageId }) => (await messageStatus(messageId)).body?.status === 'PROCESSED';
 
     return {
-        async hasSchedule({ name, action, cron }) {
-            answered(await createTask({ name, action, cron }), status.created, `adding ${name}`);
+        async hasSchedule(settings) {
+            answered(await createTask(settings), status.created, `adding ${settings.name}`);
         },
 
-        async hasRun({ name, action, cron }) {
-            const { taskId } = answered(await createTask({ name, action, cron }), status.created, `adding ${name}`);
+        async hasOneOffDueSoon(settings) {
+            const runAt = new Date(Date.now() + 3_000).toISOString();
+            answered(await createTask({ ...settings, runAt }), status.created, `adding ${settings.name}`);
+        },
+
+        async hasRun(settings) {
+            const { name } = settings;
+            const { taskId } = answered(await createTask(settings), status.created, `adding ${name}`);
             answered(await runTask(taskId), status.accepted, `running ${name}`);
             await expectEventually(async () => (await listRuns()).body.runs.some(run => run.taskId === taskId),
                 'a finished run', `running ${name}`);

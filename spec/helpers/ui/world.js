@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { createDrivers } from './drivers/drivers';
-import { deleteTasksNamed, FIXTURE_PREFIX } from './support/residue';
+import { deleteTasksNamed, FIXTURE_PREFIX, resumeEverything } from './support/residue';
 
 /**
  * What a spec has named so far, plus the drivers for this test.
@@ -13,6 +13,7 @@ import { deleteTasksNamed, FIXTURE_PREFIX } from './support/residue';
 export function createWorld(page) {
     const schedules = new Map();
     const messages = new Map();
+    let mayBePaused = false;
     const unique = alias => `${FIXTURE_PREFIX}${alias}-${randomBytes(4).toString('hex')}`;
 
     const named = (kind, map, alias, howTo) => {
@@ -42,7 +43,16 @@ export function createWorld(page) {
 
         messageNamed: alias => named('message', messages, alias, 'send one with clockwork'),
 
+        /** Before everything is paused, so that it's resumed however the test ends. */
+        resumeEverythingAtCleanup() {
+            mayBePaused = true;
+        },
+
         async cleanup() {
+            if (mayBePaused) {
+                mayBePaused = false;
+                await resumeEverything();
+            }
             const names = new Set(schedules.values());
             schedules.clear();
             messages.clear();

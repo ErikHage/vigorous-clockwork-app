@@ -62,7 +62,8 @@ describe('the clockwork store', () => {
         await store.setEnabled(task(), false);
 
         expect(clockworkApi.updateTask).toHaveBeenCalledWith('t-1', {
-            name: 'nightly', action: 'LOG_HEARTBEAT', cron: '0 2 * * *', timeZone: 'America/New_York', enabled: false,
+            name: 'nightly', action: 'LOG_HEARTBEAT', cron: '0 2 * * *', timeZone: 'America/New_York', runAt: null, enabled: false,
+            timeoutSeconds: 300, retries: 0,
         });
     });
 });

@@ -8,7 +8,7 @@ Playwright tests that drive the app in a real browser, against a running app and
 2. **Assertions and locators live in the drivers.** Page objects have neither.
 3. **Only `drivers/assertions.js` imports `expect`. Only `support/service-client.js` calls `fetch`.**
 4. **Nothing imports from `src/`.** A driver re-states any rule it checks, so a change in the app breaks a test instead of silently agreeing with it.
-5. **Tests run one at a time by default, but must also pass with `--workers` above 1.**
+5. **Tests run one at a time by default, but must also pass with `--workers` above 1.** The exception is a test tagged `@alone`, which changes what every other test sees, such as by pausing everything. It is skipped unless there is one worker.
 
 ## Running them
 
@@ -24,7 +24,7 @@ Before each commit, also run `npx playwright test --workers=4 --repeat-each=3`.
 
 `UI_APP_URL` (default `http://localhost:5180/apps/vigorous-clockwork/`) and `UI_SERVICE_URL` (default `http://localhost:8080/vigilant`) point it elsewhere on this machine.
 
-A preflight checks that the service and the app answer, and that the app reads from `UI_SERVICE_URL` and is allowed to. If not, the run stops with one message naming the fix.
+A preflight checks that the service and the app answer, and that the app reads from `UI_SERVICE_URL` and is allowed to, and that the service isn't paused. If not, the run stops with one message naming the fix.
 
 ### Safety
 
@@ -48,7 +48,7 @@ helpers/ui/drivers/*-driver.js   locators and every assertion, as typed methods
 helpers/ui/drivers/assertions.js the only importer of expect
 ```
 
-**`clockwork`** isn't a page. It arranges what a test isn't about, straight through the service: `clockwork.hasSchedule(...)`, `hasRunSchedule`, `hasProcessedMessage` and `hasMessageWaiting`. The service empties its queue every five seconds, so the last one sends its message just after that, and a spec checks it at once.
+**`clockwork`** isn't a page. It arranges what a test isn't about, straight through the service: `clockwork.hasSchedule(...)`, `hasRunSchedule`, `hasOneOffDueSoon`, `hasProcessedMessage` and `hasMessageWaiting`. The service empties its queue every five seconds, so the last one sends its message just after that, and a spec checks it at once.
 
 ## Names
 
@@ -58,7 +58,7 @@ The app has no sign-on, so no step names a caller.
 
 ## Cleanup
 
-When a test ends, its schedules are deleted. After the run, any schedule with one of the suite's names fails it. The service can't forget runs or messages, so the suite's stay in its lists until 200 newer ones replace them, or it restarts.
+When a test ends, its schedules are deleted, and a pause of everything is ended. After the run, any schedule with one of the suite's names fails it. The service can't forget runs or messages, so the suite's stay in its lists until 200 newer ones replace them, or it restarts.
 
 The Schedules page shows 25 rows, oldest first. With 25 or more schedules of your own, the suite can't see its own.
 

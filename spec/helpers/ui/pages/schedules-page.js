@@ -19,12 +19,73 @@ export function createSchedulesPage(world, driver) {
             await driver.wasAdded();
         },
 
-        /** The service refuses the schedule, and the dialog stays open and says why. `cron`, `reason`. */
-        async checkAddIsRejected(...args) {
+        /** A cron the service would refuse: the Add dialog says why, and can't add it. `cron`, `reason`. */
+        async checkCronIsRejected(...args) {
             const params = parseDslArgs(args, { cron: required(), reason: required() });
             await driver.startAdding();
-            await driver.fillInAndAdd({ name: world.nameSchedule('refused'), action: 'LOG_HEARTBEAT', cron: params.cron });
-            await driver.addWasRefusedBecause(params.reason);
+            await driver.typeCron(params.cron);
+            await driver.rejectsCronBecause(params.reason);
+            await driver.cannotAdd();
+        },
+
+        /** Adds one that runs once, next month. `schedule`, `action`, `day-next-month`, `time` such as 9:30 AM. */
+        async addOneOff(...args) {
+            const params = parseDslArgs(args, {
+                schedule: alias(), action: action(), 'day-next-month': required().asInteger(), time: required(),
+            });
+            await driver.startAdding();
+            await driver.fillInOneOffAndAdd({
+                name: world.nameSchedule(params.schedule), action: params.action, day: params['day-next-month'], time: params.time,
+            });
+            await driver.wasAdded();
+        },
+
+        /** As `addOneOff`. */
+        async checkOneOffListed(...args) {
+            const params = parseDslArgs(args, {
+                schedule: alias(), 'day-next-month': required().asInteger(), time: required(),
+            });
+            await driver.listsOneOff(world.scheduleNamed(params.schedule), params['day-next-month'], params.time);
+        },
+
+        /** The Add dialog lists the next five runs of a cron, each at `time`. `cron`, `time`. */
+        async checkNextRunsPreviewed(...args) {
+            const params = parseDslArgs(args, { cron: required(), time: required() });
+            await driver.startAdding();
+            await driver.typeCron(params.cron);
+            await driver.previewsFiveRunsAt(params.time);
+        },
+
+        /** Adds a copy, changing only its name. `schedule`, `copy` (its alias). */
+        async duplicateSchedule(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), copy: alias() });
+            await driver.duplicate(world.scheduleNamed(params.schedule), world.nameSchedule(params.copy));
+            await driver.wasAdded();
+        },
+
+        /** Pauses every schedule on the service. Only in a test tagged @alone. No parameters. */
+        async pauseEverything(...args) {
+            parseDslArgs(args, {});
+            world.resumeEverythingAtCleanup();
+            await driver.pauseAll();
+        },
+
+        /** No parameters. */
+        async resumeEverything(...args) {
+            parseDslArgs(args, {});
+            await driver.resumeAll();
+        },
+
+        /** Its own state is as it was, but nothing is planned. `schedule`. */
+        async checkHeldBack(...args) {
+            const { schedule } = parseDslArgs(args, { schedule: alias() });
+            await driver.holdsBack(world.scheduleNamed(schedule));
+        },
+
+        /** Shown as done by itself, once it has run. `schedule`. */
+        async checkBecomesDone(...args) {
+            const { schedule } = parseDslArgs(args, { schedule: alias() });
+            await driver.comesToBeDone(world.scheduleNamed(schedule));
         },
 
         /** What the Add dialog says as a cron is typed. `cron`, `description`. */
@@ -96,6 +157,7 @@ export function createSchedulesPage(world, driver) {
             await driver.explains(name, `Run ${name} now`, 'Run now');
             await driver.explains(name, `Pause ${name}`, 'Pause');
             await driver.explains(name, `Edit ${name}`, 'Edit');
+            await driver.explains(name, `Duplicate ${name}`, 'Duplicate');
             await driver.explains(name, `Delete ${name}`, 'Delete');
         },
 
