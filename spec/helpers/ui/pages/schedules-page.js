@@ -19,6 +19,24 @@ export function createSchedulesPage(world, driver) {
             await driver.wasAdded();
         },
 
+        /** Adds one through the plain choices. `schedule`, `action`, `days` such as Sat, Sun, `time` such as 9:30 PM. */
+        async addWeekly(...args) {
+            const params = parseDslArgs(args, {
+                schedule: alias(), action: action(), days: required().multiple({ separator: ',' }), time: required(),
+            });
+            await driver.startAdding();
+            await driver.fillInWeeklyAndAdd({
+                name: world.nameSchedule(params.schedule), action: params.action, days: params.days, time: params.time,
+            });
+            await driver.wasAdded();
+        },
+
+        /** Its Edit dialog shows the same choices. `schedule`, `days`, `time`. */
+        async checkOpensAsWeekly(...args) {
+            const params = parseDslArgs(args, { schedule: alias(), days: required().multiple({ separator: ',' }), time: required() });
+            await driver.opensAsWeekly(world.scheduleNamed(params.schedule), params.days, params.time);
+        },
+
         /** A cron the service would refuse: the Add dialog says why, and can't add it. `cron`, `reason`. */
         async checkCronIsRejected(...args) {
             const params = parseDslArgs(args, { cron: required(), reason: required() });

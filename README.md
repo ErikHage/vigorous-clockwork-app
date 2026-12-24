@@ -4,8 +4,9 @@ Shows and controls [vigorous-clockwork-service](https://github.com/ErikHage/vigo
 
 - **Dashboard**: how many messages are waiting, the next runs, and the recent failures.
 - **Schedules**: repeating ones and one-offs. Add, edit, duplicate, pause, run now and delete, or pause
-  everything at once. The form shows a cron's next five runs, and takes a time limit and retries. The service keeps them in memory, so a restart
-  loses them.
+  everything at once. How often one repeats is picked in plain choices, such as every week on some days, or
+  typed as a cron. The form shows the next five runs, and takes a time limit and retries. The service keeps
+  schedules in memory, so a restart loses them.
 - **Runs**: the last 200 finished runs, by schedule and by result, with what each did, how many
   attempts it took, and why it failed.
 - **Queue**: what is waiting, and the last 200 messages processed, with their content.

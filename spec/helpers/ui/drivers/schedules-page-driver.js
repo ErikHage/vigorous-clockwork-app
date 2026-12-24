@@ -1,4 +1,4 @@
-import { expectCount, expectDisabled, expectHidden, expectText, expectVisible } from './assertions';
+import { expectCount, expectDisabled, expectHidden, expectText, expectValue, expectVisible } from './assertions';
 import { createRoutedPageDriver } from './routed-page-driver';
 import { chooseOption } from './select';
 import { rowWith } from './table';
@@ -9,7 +9,15 @@ export function createSchedulesPageDriver(page) {
     const addDialog = dialog('Add Schedule');
     const editDialog = dialog('Edit Schedule');
     const press = (name, label) => row(name).getByRole('button', { name: label, exact: true }).click();
-    const cronIn = shown => shown.getByLabel(/^Cron/);
+    const often = (shown, choice) => chooseOption(page, shown.getByRole('combobox', { name: /^How often/ }), choice);
+    const fillCron = async (shown, cron) => {
+        await often(shown, 'Custom (cron)');
+        await shown.getByLabel(/^Cron/).fill(cron);
+    };
+    const fillTime = async time => {
+        await addDialog.getByRole('textbox', { name: /^Time/ }).fill(time);
+        await addDialog.getByRole('textbox', { name: /^Time/ }).press('Enter');
+    };
 
     const says = async text => expectVisible(
         page.locator('.fr-snackbar-queue__toast').getByRole('status').filter({ hasText: text }), `saying "${text}"`);
@@ -33,7 +41,30 @@ export function createSchedulesPageDriver(page) {
         },
 
         async typeCron(cron) {
-            await cronIn(addDialog).fill(cron);
+            await fillCron(addDialog, cron);
+        },
+
+        /** Fills the open dialog in with days, all by their short names, and a time, and presses Add. */
+        async fillInWeeklyAndAdd({ name, action, days, time }) {
+            await addDialog.getByLabel(/^Name/).fill(name);
+            await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), action);
+            await often(addDialog, 'Every week');
+            for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+                await addDialog.getByRole('checkbox', { name: day, exact: true }).setChecked(days.includes(day));
+            }
+            await fillTime(time);
+            await addDialog.getByRole('button', { name: 'Add' }).click();
+        },
+
+        async opensAsWeekly(name, days, time) {
+            await press(name, `Edit ${name}`);
+            const inGroup = editDialog.getByRole('group', { name: /^On/ });
+
+            await expectCount(inGroup.getByRole('checkbox', { checked: true }), days.length, `ticking ${days.join(' and ')} for ${name}`);
+            for (const day of days) {
+                await expectVisible(inGroup.getByRole('checkbox', { name: day, exact: true, checked: true }), `ticking ${day} for ${name}`);
+            }
+            await expectValue(editDialog.getByRole('textbox', { name: /^Time/ }), time, `showing the time of ${name}`);
         },
 
         async describesCronAs(description) {
@@ -48,7 +79,7 @@ export function createSchedulesPageDriver(page) {
         async fillInAndAdd({ name, action, cron }) {
             await addDialog.getByLabel(/^Name/).fill(name);
             await chooseOption(page, addDialog.getByRole('combobox', { name: /^Action/ }), action);
-            await cronIn(addDialog).fill(cron);
+            await fillCron(addDialog, cron);
             await addDialog.getByRole('button', { name: 'Add' }).click();
         },
 
@@ -72,8 +103,7 @@ export function createSchedulesPageDriver(page) {
             const calendar = page.locator('#schedule-day-menu');
             await calendar.getByRole('button', { name: 'Next month' }).click();
             await calendar.locator(`#schedule-day-day-${id}`).click();
-            await addDialog.getByRole('textbox', { name: /^Time/ }).fill(time);
-            await addDialog.getByRole('textbox', { name: /^Time/ }).press('Enter');
+            await fillTime(time);
             await addDialog.getByRole('button', { name: 'Add' }).click();
         },
 
@@ -124,7 +154,7 @@ export function createSchedulesPageDriver(page) {
         async rename(name, newName, cron) {
             await press(name, `Edit ${name}`);
             await editDialog.getByLabel(/^Name/).fill(newName);
-            await cronIn(editDialog).fill(cron);
+            await fillCron(editDialog, cron);
             await editDialog.getByRole('button', { name: 'Save' }).click();
             await expectHidden(editDialog, 'closing the Edit Schedule dialog');
         },

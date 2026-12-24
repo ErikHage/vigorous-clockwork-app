@@ -5,7 +5,7 @@
       :model-value="show"
       @update:model-value="() => {}"
       :title="isEditMode ? 'Edit Schedule' : 'Add Schedule'"
-      size="small"
+      size="large"
       persistent
       :confirm-text="isEditMode ? 'Save' : 'Add'"
       :confirm-disabled="!canSave"
@@ -15,36 +15,44 @@
   >
     <fr-stack>
       <fr-alert v-if="saveError" color="danger" :text="saveError"/>
-      <fr-text-field v-model="form.name" label="Name" required :error="nameError"/>
-      <fr-select v-model="form.action" label="Action" :options="actions" :option-label="action => action" required/>
-      <fr-segmented-control v-model="form.once" :options="kinds" aria-label="How often"/>
+      <!-- Side by side, so that it fits a laptop's screen without scrolling; one column on a phone -->
+      <fr-grid :min-item-width="280" :max-columns="2">
+        <fr-stack>
+          <fr-text-field v-model="form.name" label="Name" required :error="nameError"/>
+          <fr-select v-model="form.action" label="Action" :options="actions" :option-label="action => action" required/>
+          <fr-segmented-control v-model="form.once" :options="kinds" aria-label="Repeats or once"/>
 
-      <template v-if="form.once">
-        <fr-grid :min-item-width="160">
-          <fr-date-field id="schedule-day" v-model="form.day" label="Date" required :error="timeError"/>
-          <fr-time-field v-model="form.time" label="Time" format="ampm" required/>
-        </fr-grid>
-        <fr-text variant="body2" muted>In your time zone, {{ browserZone }}</fr-text>
-      </template>
-      <template v-else>
-        <fr-text-field v-model="form.cron" label="Cron" required :error="cronError"/>
-        <fr-text v-if="cron.description" class="cron-description" variant="body2" muted>{{ cron.description }}</fr-text>
-        <fr-autocomplete v-model="form.timeZone" label="Time zone" :options="zones" :option-label="zone => zone" required/>
-        <div v-if="nextRuns.length">
-          <fr-text variant="body2" muted>Next runs</fr-text>
-          <fr-list size="small" aria-label="Next five runs">
-            <fr-list-item v-for="at in nextRuns" :key="at" :title="formatRunIn(previewed.timeZone, at)"/>
-          </fr-list>
-        </div>
-      </template>
+          <template v-if="form.once">
+            <fr-grid :min-item-width="160">
+              <fr-date-field id="schedule-day" v-model="form.day" label="Date" required :error="timeError"/>
+              <fr-time-field v-model="form.time" label="Time" format="ampm" required/>
+            </fr-grid>
+            <fr-text variant="body2" muted>In your time zone, {{ browserZone }}</fr-text>
+          </template>
+          <template v-else>
+            <repeat-fields v-model="form.repeat" :error="cronError"/>
+            <fr-text v-if="cronNote" class="cron-note" variant="body2" muted>{{ cronNote }}</fr-text>
+            <fr-autocomplete v-model="form.timeZone" label="Time zone" :options="zones" :option-label="zone => zone" required/>
+          </template>
+        </fr-stack>
 
-      <fr-grid :min-item-width="160">
-        <fr-text-field v-model="form.timeoutSeconds" label="Time limit" type="number" suffix="seconds" required
-                       :error="timeoutError"/>
-        <fr-text-field v-model="form.retries" label="Retries" type="number" required :error="retriesError"
-                       hint="After a failure" persistent-hint/>
+        <fr-stack>
+          <fr-grid :min-item-width="120">
+            <fr-text-field v-model="form.timeoutSeconds" label="Time limit" type="number" suffix="seconds" required
+                           :error="timeoutError"/>
+            <fr-text-field v-model="form.retries" label="Retries" type="number" required :error="retriesError"
+                           hint="After a failure" persistent-hint/>
+          </fr-grid>
+          <fr-toggle-switch v-model="form.enabled" label="Enabled" description="A paused schedule runs only by hand"/>
+          <!-- Last, as it comes and goes while the choices change -->
+          <div v-if="!form.once && nextRuns.length">
+            <fr-text variant="body2" muted>Next runs</fr-text>
+            <fr-list size="small" aria-label="Next five runs">
+              <fr-list-item v-for="at in nextRuns" :key="at" :title="formatRunIn(previewed.timeZone, at)"/>
+            </fr-list>
+          </div>
+        </fr-stack>
       </fr-grid>
-      <fr-toggle-switch v-model="form.enabled" label="Enabled" description="A paused schedule runs only by hand"/>
     </fr-stack>
   </fr-dialog>
 </template>
@@ -55,6 +63,8 @@ import {
   FrText, FrTextField, FrTimeField, FrToggleSwitch,
 } from '@feral-auth/vue-components';
 import { DEFAULT_TIME_ZONE, describeCron, timeZones } from '@/utils/cron';
+import RepeatFields from '@/components/schedules/RepeatFields.vue';
+import { cronOf, CUSTOM, repeatOf } from '@/utils/repeats';
 import { saveFailureMessage } from '@/utils/save-failures';
 import { dayAndTime, formatRunIn, instantOf, isPastOneOff } from '@/utils/schedules';
 
@@ -71,15 +81,15 @@ function wholeNumberError(value, min, max) {
 }
 
 /**
- * Adds a schedule, edits one, or adds a copy of one. It says what the cron expression means as it's
- * typed, and when it would next run. A save the service refuses keeps the dialog open with its reason.
+ * Adds a schedule, edits one, or adds a copy of one. It says what the choices or the cron expression mean
+ * as they're made, and when it would next run. A save the service refuses keeps the dialog open with its reason.
  */
 export default {
   name: 'ScheduleDialog',
 
   components: {
     FrAlert, FrAutocomplete, FrDateField, FrDialog, FrGrid, FrList, FrListItem, FrSegmentedControl, FrSelect, FrStack,
-    FrText, FrTextField, FrTimeField, FrToggleSwitch,
+    FrText, FrTextField, FrTimeField, FrToggleSwitch, RepeatFields,
   },
 
   props: {
@@ -145,11 +155,16 @@ export default {
     },
 
     cron() {
-      return describeCron(this.form.cron);
+      return describeCron(this.trimmedCron);
+    },
+
+    // A typed cron in plain English; the plain choices as a cron
+    cronNote() {
+      return this.form.repeat.often === CUSTOM || !this.trimmedCron ? this.cron.description : `As a cron: ${this.trimmedCron}`;
     },
 
     trimmedCron() {
-      return (this.form.cron ?? '').trim();
+      return cronOf(this.form.repeat);
     },
 
     // Changes when there is something new to preview; empty when there is nothing
@@ -166,9 +181,9 @@ export default {
       return this.isPreviewCurrent ? this.previewed.runs : [];
     },
 
-    // Nothing to complain of until something is typed
+    // Nothing to complain of until there is a cron. A field that keeps it from being made says so itself
     cronError() {
-      return this.form.cron ? this.cron.error ?? (this.isPreviewCurrent ? this.previewed.error : undefined) : undefined;
+      return this.trimmedCron ? this.cron.error ?? (this.isPreviewCurrent ? this.previewed.error : undefined) : undefined;
     },
 
     runAt() {
@@ -215,7 +230,7 @@ export default {
         name: task.name ?? '',
         action: task.action ?? null,
         once: Boolean(task.runAt),
-        cron: task.cron ?? '',
+        repeat: repeatOf(task.cron),
         timeZone: task.timeZone ?? DEFAULT_TIME_ZONE,
         ...(task.runAt ? dayAndTime(task.runAt) : { day: null, time: null }),
         timeoutSeconds: task.timeoutSeconds ?? 300,

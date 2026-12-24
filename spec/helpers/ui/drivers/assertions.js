@@ -55,6 +55,11 @@ export async function expectHidden(locator, what) {
     await expect(locator, failureMessage(what, `${locator} to be hidden`)).toBeHidden();
 }
 
+/** What a field holds. */
+export async function expectValue(locator, value, what) {
+    await expect(locator, failureMessage(what, `${locator} to hold ${shown(value)}`)).toHaveValue(value);
+}
+
 export async function expectDisabled(locator, what) {
     await expect(locator, failureMessage(what, `${locator} to be disabled`)).toBeDisabled();
 }

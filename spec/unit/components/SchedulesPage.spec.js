@@ -3,7 +3,7 @@ import clockworkApi from '@/api/clockwork-api';
 import SchedulesPage from '@/components/views/dashboard/SchedulesPage.vue';
 import { answerWith, oneOff, run, task } from '../../helpers/clockwork';
 import { dialogTitled, findDialog } from '../../helpers/dialogs';
-import { buttonLabelled, fieldLabelled, hintOf, inputLabelled } from '../../helpers/fields';
+import { buttonLabelled, hintOf, inputLabelled } from '../../helpers/fields';
 import { apiError, serviceRefusal } from '../../helpers/http-errors';
 import { lastMessage } from '../../helpers/notifications';
 import { mountPage, rowsOf } from '../../helpers/pages';
@@ -23,6 +23,12 @@ const type = async (dialog, label, value) => {
     await inputLabelled(dialog, label).setValue(value);
     await flushPromises();
 };
+
+const choose = async (wrapper, label, value) => {
+    wrapper.findAllComponents({ name: 'FrSelect' }).find(each => each.props('label') === label).vm.$emit('update:modelValue', value);
+    await flushPromises();
+};
+const often = (wrapper, value) => choose(wrapper, 'How often', value);
 
 describe('SchedulesPage', () => {
     beforeEach(() => {
@@ -78,14 +84,14 @@ describe('SchedulesPage', () => {
         await press(wrapper, 'Add');
         const dialog = dialogTitled('Add Schedule');
         await type(dialog, 'Name', ' hourly ');
-        fieldLabelled(dialog, 'Action');
-        wrapper.findComponent({ name: 'FrSelect' }).vm.$emit('update:modelValue', 'TEST_FAIL');
+        await choose(wrapper, 'Action', 'TEST_FAIL');
+        await often(wrapper, 'custom');
         await type(dialog, 'Cron', '61 * * * *');
         expect(hintOf(dialog, 'Cron')).toBe('minutes part must be >= 0 and <= 59');
         expect(buttonLabelled(dialog, 'Add').attributes('disabled')).toBeDefined();
 
         await type(dialog, 'Cron', '0 * * * *');
-        expect(dialog.find('.cron-description').text()).toBe('Every hour');
+        expect(dialog.find('.cron-note').text()).toBe('Every hour');
         await press(dialog, 'Add');
 
         expect(clockworkApi.createTask).toHaveBeenCalledWith({
@@ -97,12 +103,57 @@ describe('SchedulesPage', () => {
         expect(clockworkApi.listTasks).toHaveBeenCalledTimes(2);
     });
 
+    it('makes the cron from plain choices, and shows it', async () => {
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Add');
+        const dialog = dialogTitled('Add Schedule');
+        const says = () => dialog.find('.cron-note').text();
+        const canAdd = () => buttonLabelled(dialog, 'Add').attributes('disabled') === undefined;
+        await type(dialog, 'Name', 'plain');
+        await choose(wrapper, 'Action', 'TEST_FAIL');
+        expect(says()).toBe('As a cron: 0 9 * * *');
+        expect(canAdd()).toBe(true);
+
+        await often(wrapper, 'hours');
+        await type(dialog, 'Minutes past the hour', '75');
+        expect(hintOf(dialog, 'Minutes past the hour')).toBe('A whole number from 0 to 59');
+        expect(canAdd()).toBe(false);
+
+        await often(wrapper, 'weekly');
+        const tick = days => {
+            wrapper.findComponent({ name: 'FrCheckboxGroup' }).vm.$emit('update:modelValue', days);
+            return flushPromises();
+        };
+        await tick([]);
+        expect(dialog.text()).toContain('Pick at least one day');
+        expect(canAdd()).toBe(false);
+        await tick([0, 6]);
+        expect(says()).toBe('As a cron: 0 9 * * 0,6');
+        await press(dialog, 'Add');
+
+        expect(clockworkApi.createTask).toHaveBeenCalledWith(expect.objectContaining({ cron: '0 9 * * 0,6' }));
+    });
+
+    it('opens a cron it has no choices for as it is, and starts a custom one from the choices made', async () => {
+        answerWith(clockworkApi, { tasks: [task({ cron: '0 9 13 * 5' }), task({ taskId: 't-2', name: 'plain', cron: '30 4 1 * *' })] });
+        const wrapper = await mountPage(SchedulesPage);
+        await press(wrapper, 'Edit nightly');
+        expect(inputLabelled(dialogTitled('Edit Schedule'), 'Cron').element.value).toBe('0 9 13 * 5');
+        await press(dialogTitled('Edit Schedule'), 'Cancel');
+
+        await press(wrapper, 'Edit plain');
+        expect(inputLabelled(dialogTitled('Edit Schedule'), 'Time').element.value).toBe('4:30 AM');
+        await often(wrapper, 'custom');
+        expect(inputLabelled(dialogTitled('Edit Schedule'), 'Cron').element.value).toBe('30 4 1 * *');
+    });
+
     it("keeps the dialog open with the service's reason when it refuses a save", async () => {
         clockworkApi.updateTask.mockRejectedValue(apiError(400, serviceRefusal('cron never runs')));
         const wrapper = await mountPage(SchedulesPage);
         await press(wrapper, 'Edit nightly');
         const dialog = dialogTitled('Edit Schedule');
         expect(inputLabelled(dialog, 'Name').element.value).toBe('nightly');
+        await often(wrapper, 'custom');
         await type(dialog, 'Cron', '0 0 31 2 *');
         await press(dialog, 'Save');
 
@@ -115,6 +166,7 @@ describe('SchedulesPage', () => {
         const wrapper = await mountPage(SchedulesPage);
         await press(wrapper, 'Add');
         const dialog = dialogTitled('Add Schedule');
+        await often(wrapper, 'custom');
         await type(dialog, 'Cron', '0 21 * * *');
         await type(dialog, 'Cron', '0 21 * * 1-5');
         expect(clockworkApi.previewRuns).not.toHaveBeenCalled();
@@ -132,6 +184,7 @@ describe('SchedulesPage', () => {
         await press(wrapper, 'Edit nightly');
         const dialog = dialogTitled('Edit Schedule');
 
+        await often(wrapper, 'custom');
         clockworkApi.previewRuns.mockRejectedValue(apiError(400, serviceRefusal('cron never runs')));
         await type(dialog, 'Cron', '0 0 31 2 *');
         await settle();

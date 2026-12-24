@@ -8,6 +8,14 @@ test('adds a schedule', async ({ schedulesPage }) => {
     await schedulesPage.checkState('schedule: nightly', 'state: active');
 });
 
+test('adds a schedule by its days and time, without a cron', async ({ schedulesPage }) => {
+    await schedulesPage.open();
+    await schedulesPage.addWeekly('schedule: weekend', 'action: LOG_HEARTBEAT', 'days: Sat, Sun', 'time: 9:30 PM');
+
+    await schedulesPage.checkScheduleListed('schedule: weekend', 'cron: 30 21 * * 0,6');
+    await schedulesPage.checkOpensAsWeekly('schedule: weekend', 'days: Sat, Sun', 'time: 9:30 PM');
+});
+
 test('says what a cron means as it is typed', async ({ schedulesPage }) => {
     await schedulesPage.open();
 
