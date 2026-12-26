@@ -33,7 +33,7 @@ npm run dev
 The app is at <http://localhost:5180/apps/vigorous-clockwork/>. The service allows that address, and no
 other, unless its `CORS_ORIGINS` says otherwise, so the port is fixed.
 
-`npm install` needs no npm login: the component library is a local build, in `vendor/`.
+`npm install` needs an npm login that can read the private `@feral-auth` packages.
 
 ## Tests
 

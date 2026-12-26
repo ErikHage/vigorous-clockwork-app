@@ -1,11 +1,7 @@
 # Future work
 
-## Once back on the desktop, with npm access
+## Next
 
-- **Migrate the UI to use feral-vue-components from npm.** Today it is a local build of 1.6.0,
-  committed at `vendor/feral-auth-vue-components-1.6.0.tgz`, because installing the private package
-  needs an npm login. To migrate: `npm install @feral-auth/vue-components@1.6.0`, delete `vendor/`,
-  and take the npm token through the Dockerfile and the workflow as venerable-chronicle-app does.
 - **Authenticate with feral-authentication, like vigilant harvest and venerable chronicle.**
   - The app: sign-on with `@feral-auth/pkce-client`, the login, landing and callback pages, the
     route guard on `/dashboard`, the user menu, and the token on each call in
